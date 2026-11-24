@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import RFB from "@novnc/novnc"
-import { ArrowRightToLine, ChevronLeft, CornerDownLeft, Delete, Keyboard, Maximize, Minimize, RefreshCw, Send, X, ZoomIn, ZoomOut } from "lucide-react"
+import { ArrowRightToLine, ChevronLeft, CornerDownLeft, Delete, Gauge, Keyboard, Maximize, Minimize, RefreshCw, Send, X, ZoomIn, ZoomOut } from "lucide-react"
 import { getToken } from "./api"
 import { reportVia, type Via } from "./deviceVia"
 import { p2pOn, refreshP2p, subscribeP2p } from "./p2p"
@@ -113,6 +113,8 @@ async function openDevice(url: string, fallback = true): Promise<DeviceLink | nu
   }
 }
 
+const SMOOTH_KEY = "loom_vnc_smooth"
+
 // While relayed, how long until trying for a direct channel again: the network
 // may change under a phone (Wi-Fi to 5G), so keep trying, ever less often.
 const RETRY_MS = [3_000, 15_000, 30_000, 60_000, 120_000, 300_000]
@@ -154,6 +156,10 @@ export function Browser({
   const [attempt, setAttempt] = useState(0)
   // Fit the whole screen in the pane, or show it at 1:1 and pan by dragging.
   const [fit, setFit] = useState(true)
+  // Smooth: coarser JPEG and harder compression, about half the bytes for a
+  // moving picture, so video or animation over a home uplink doesn't fill it.
+  // Kept per browser.
+  const [smooth, setSmooth] = useState(() => localStorage.getItem(SMOOTH_KEY) === "1")
   // Each new connection under the pane, for the view settings to reach it.
   const [gen, setGen] = useState(0)
   const [typing, setTyping] = useState(false)
@@ -381,7 +387,9 @@ export function Browser({
     r.scaleViewport = fit
     r.clipViewport = !fit
     r.dragViewport = !fit && narrow
-  }, [fit, narrow, attempt, state, gen])
+    r.qualityLevel = smooth ? 3 : 6
+    r.compressionLevel = smooth ? 6 : 2
+  }, [fit, smooth, narrow, attempt, state, gen])
 
   // A phone's keyboard won't come up for a canvas, so text goes in through a
   // field of our own and is typed into the page key by key.
@@ -436,6 +444,18 @@ export function Browser({
             title="Type text into the page"
           >
             <Keyboard />
+          </button>
+          <button
+            className={"pane-btn" + (smooth ? " on" : "")}
+            onClick={() =>
+              setSmooth((v) => {
+                localStorage.setItem(SMOOTH_KEY, v ? "0" : "1")
+                return !v
+              })
+            }
+            title={smooth ? "Smooth: lighter picture for video and animation (click for sharp)" : "Sharp picture (click for smooth: lighter, for video and animation)"}
+          >
+            <Gauge />
           </button>
           <button
             className="pane-btn"
