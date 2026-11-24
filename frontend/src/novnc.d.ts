@@ -8,6 +8,8 @@ declare module "@novnc/novnc" {
     scaleViewport: boolean
     clipViewport: boolean
     dragViewport: boolean
+    qualityLevel: number
+    compressionLevel: number
     background: string
     sendKey(keysym: number, code: string | null, down?: boolean): void
     sendCredentials(creds: { username?: string; password?: string; target?: string }): void
