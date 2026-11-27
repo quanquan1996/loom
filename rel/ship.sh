@@ -14,6 +14,11 @@
 #
 # REV defaults to dev. Several sessions deploy from this checkout; one that
 # built from an older tree used to undo another's deploy unnoticed.
+#
+# Other installs fed from this checkout (e.g. a second box) record what they
+# run as refs/deploy/<name>: `git update-ref refs/deploy/<name> REV` after
+# upgrading one. After a full ship, each that is behind live is listed, since
+# a step only written down somewhere gets skipped.
 set -eu
 cd "$(dirname "$0")/.."
 repo=$(pwd)
@@ -77,5 +82,15 @@ fi
 git update-ref -m "ship $mode" --create-reflog refs/deploy/live "$rev"
 echo "ship: live is $(git log -1 --format='%h %s' "$rev") ($mode)"
 
-[ "$mode" = full ] && "$repo/_build/prod/rel/loom/bin/loom" rpc 'IO.inspect(Loom.Restarter.request())'
+if [ "$mode" = full ]; then
+  git for-each-ref --format='%(refname:strip=2) %(objectname)' refs/deploy |
+  while read -r name at; do
+    [ "$name" = live ] && continue
+    n=$(git rev-list --count "$at..$rev")
+    if [ "$n" -gt 0 ]; then
+      echo "ship: NOTE $name still runs $(git rev-parse --short "$at"), $n commits behind live; upgrade it, then git update-ref refs/deploy/$name $(git rev-parse --short "$rev")"
+    fi
+  done || true
+  "$repo/_build/prod/rel/loom/bin/loom" rpc 'IO.inspect(Loom.Restarter.request())'
+fi
 exit 0
