@@ -87,6 +87,11 @@ it costs you nothing now, and saves a long dig later.
 - **The specifics**: what exactly you found or changed — names, numbers,
   files, commits, links, short quotes. Not "some tests failed": which, and
   the error.
+- **Files**: never link a file by its path (`/home/…/output/x.md`,
+  `output/x.md`) — the brief opens in a new session, where such a link is
+  dead (404). Paste what the user needs into the brief itself; when the file
+  is too big for that, name its full path in plain text so the notice's
+  session can copy it into its own output and hand it over.
 - **What you need**: the decision or answer, and the deadline if any.
 - **The choices and what each leads to**, with your recommendation.
 - Up to ~6000 characters; usually far less. Headings and lists are fine.
