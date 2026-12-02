@@ -187,6 +187,26 @@ const wallStart: Record<string, number> = {}
 // Samples seen per track: the clock both workers' times are on.
 const counts: Record<string, number> = {}
 
+// Keep the screen on while a meeting runs: a locked or sleeping screen stops the capture.
+// The browser drops the lock when the page is hidden, so take it again on coming back.
+let wake: { release(): Promise<void> } | null = null
+async function keepAwake() {
+  if (wake || document.visibilityState !== "visible") return
+  try {
+    const w = await (navigator as any).wakeLock?.request("screen")
+    if (!w) return
+    if (state.phase !== "running") return void w.release() // the meeting ended meanwhile
+    wake = w
+    w.addEventListener("release", () => { if (wake === w) wake = null })
+  } catch (e) {
+    console.warn("meeting: no wake lock:", e)
+  }
+}
+function onVisible() {
+  if (state.phase === "running") void keepAwake()
+}
+document.addEventListener("visibilitychange", onVisible)
+
 /** The menu's "Meeting mode": a tap, so screen capture is allowed straight away when the models are here. */
 export async function openMeeting(sessionId: string) {
   if (state.phase === "running" || state.phase === "loading") return
@@ -380,6 +400,7 @@ export async function startMeeting(sessionId: string, resume = false) {
     if (!resume && begun !== sessionId) throw new Error("could not start the meeting on the server")
     flushTimer = window.setInterval(flush, 2000)
     set({ phase: "running", startedAt: Date.now(), lines: 0, systemAudio, partial: { me: "", them: "" } })
+    void keepAwake()
   } catch (e) {
     teardown()
     set({ phase: "error", error: String((e as Error).message ?? e) })
@@ -524,6 +545,8 @@ function teardown() {
   diarLen = 0
   diarOffset = 0
   diarOk = false
+  void wake?.release().catch(() => {})
+  wake = null
 }
 
 export async function stopMeeting(sessionId = state.sessionId) {
