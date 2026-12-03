@@ -70,7 +70,7 @@ commits on top. It does not track upstream.
 | Scheduling | `/cron` | **Tasks page**, HTTP API, wall-clock times, tasks described in plain words |
 | Autonomy | — | **Virtual employees** (budget, KPIs, workstation on one device, shared boss profile), **Sleep / Dream** memory consolidation |
 | Notifications | Push when a turn ends | **The bell**: prioritised notices (0–10) posted by agents, each opening a session of its own with the full brief, where you ask and decide; Later and Done; plus your to-do list. Only the bell rings the phone; 0–1 can ring through silent mode (Bark) |
-| Meetings | — | **Meeting mode**: live transcript in the browser (mic + shared screen), hints every ~30 s, minutes at the end, hotwords the agent learns |
+| Meetings | — | **Meeting mode**: live transcript in the browser or on the server (mic + shared screen), hints every ~30 s, minutes at the end, hotwords the agent learns |
 | Home | — | **loom-home**: an MQTT broker in `loom-node` and a voice server for xiaozhi-protocol robots that control home devices by speech |
 | Housekeeping | — | `loom-tidy` / `loom-retitle`: retitle, archive, merge sessions, on a schedule |
 | Devices (`loom-node`) | macOS, Linux, WSL | **+ native Windows, + Android** (one APK, screen control), device icons, self-uninstall on removal, install-code brute-force lock |
@@ -166,8 +166,9 @@ See the [changelog](CHANGELOG.md) for what came in which version.
 ### Meetings
 
 - **Meeting mode** from a chat's `…` menu: listens to your microphone and the
-  shared screen's audio, transcribes in the browser (sherpa-onnx, Chinese and
-  English, speakers told apart), and gives the chat's agent a batch about every
+  shared screen's audio, transcribes in the browser or — Settings, for less
+  battery and a better model (Qwen3-ASR) — on the server with nothing but
+  `python3` there (sherpa-onnx, Chinese and English, speakers told apart), and gives the chat's agent a batch about every
   30 seconds for live hints. End, ten quiet minutes or a closed page brings the
   minutes. Names it should hear right go in a hotword list the agent keeps
   itself (`loom-meeting`).

@@ -5,8 +5,9 @@ description: Loom's meeting mode, from the agent's side — live hints from tran
 
 # loom-meeting
 
-The page transcribes the meeting in the browser (sherpa-onnx, Chinese + English)
-and Loom sends you a batch about every 30 s: `[HH:MM:SS] 说话人: 内容`. 「我」 is the
+The meeting is transcribed in the browser or, when Settings say so, on the
+server (sherpa-onnx; Qwen3-ASR or SenseVoice there, Chinese + English) and Loom
+sends you a batch about every 30 s: `[HH:MM:SS] 说话人: 内容`. 「我」 is the
 user's microphone; 「对方1/2…」 are voices from the shared screen's system audio,
 told apart by sound (labels can drift). The opening message holds the rules for
 hints and minutes and the paths of the transcript file and the hotword file.
@@ -44,11 +45,13 @@ in the opening message). Edit that file; nothing else.
   noun is clearly going to come up again.
 - Not ordinary words, not one-off words — every hotword pulls other sounds
   towards itself, so keep the list to names that matter. Over ~300 lines, prune
-  the stale ones.
+  the stale ones. On the server, Qwen3-ASR takes only the newest ~1000
+  characters of the list (its prompt has a cap), so a long list's oldest
+  additions stop counting there.
 
 The file is global: what you add helps every later meeting too. A change
-reaches a running meeting within one batch: the page loads the new list and
-the recogniser switches at the next pause (a second or two of reloading). Say
+reaches a running meeting within one batch: the recogniser loads the new list
+and switches at the next pause (a few seconds of reloading). Say
 nothing about it in the hints unless the user asked.
 
 When the user asks ("加个热词 X", "X 总是识别错", "去掉 Y"), edit the file and

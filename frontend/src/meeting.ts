@@ -8,6 +8,9 @@
 //   public/meeting/diar-worker.js, on 15 s chunks of the "them" track; a
 //   sentence from that track waits for the chunk covering it, then goes out
 //   labelled 对方1, 对方2…
+// - Or, when Settings put recognition on the server (Loom.Meeting.Recognizer):
+//   no models here at all; the audio goes up as 8-bit mu-law about once a
+//   second and the server sends the sentences on itself.
 // - Models: nothing loads until the user says so. They come from the server
 //   (which fetches them from GitHub on the first request) into Cache Storage,
 //   with progress shown for both legs.
@@ -46,6 +49,7 @@ export type MeetingState = {
   systemAudio: boolean
   speakers: boolean // whether voices are being told apart
   unpacking: boolean
+  server: boolean // recognised on the server, not in this browser
 }
 
 let state: MeetingState = {
@@ -60,6 +64,7 @@ let state: MeetingState = {
   systemAudio: false,
   speakers: false,
   unpacking: false,
+  server: false,
 }
 const listeners = new Set<() => void>()
 
@@ -100,6 +105,19 @@ async function post(sessionId: string, body: object) {
   })
   if (!res.ok) throw new Error(`meeting: ${res.status}`)
   return res.json()
+}
+
+// Whether this meeting is recognised on the server: the instance's choice,
+// asked when meeting mode opens.
+let onServer = false
+
+async function recognisedOnServer(): Promise<boolean> {
+  try {
+    const res = await fetch("/api/meeting/recognizer", { headers: auth() })
+    return res.ok && (await res.json()).server === true
+  } catch {
+    return false
+  }
 }
 
 export async function serverMeeting(sessionId: string): Promise<{ lines: number } | null> {
@@ -215,6 +233,9 @@ export async function openMeeting(sessionId: string) {
   // and looks the meeting up while the models come and the user picks a screen.
   void begin(sessionId)
   try {
+    onServer = await recognisedOnServer()
+    set({ server: onServer })
+    if (onServer) return set({ phase: "ready" })
     const status = await modelStatus()
     if (status.state === "ready") {
       manifest = status.files
@@ -357,6 +378,26 @@ export async function startMeeting(sessionId: string, resume = false) {
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     })
     streams = [mic, ...(systemAudio && display ? [display] : [])]
+    diarTrack = systemAudio ? "them" : "me"
+
+    if (onServer || (resume && (await recognisedOnServer()))) {
+      onServer = true
+      set({ server: true })
+      if (!resume) await begin(sessionId)
+      if (!resume && begun !== sessionId) throw new Error("could not start the meeting on the server")
+      // Heard from now on: kept here while the server loads its models.
+      ctx = new AudioContext({ sampleRate: RATE })
+      tap(mic, "me")
+      if (systemAudio && display) {
+        tap(display, "them")
+        display.getVideoTracks()[0]?.addEventListener("ended", () => void stopMeeting())
+      }
+      await listen(sessionId)
+      audioTimer = window.setInterval(() => void sendAudio(), 1000)
+      set({ phase: "running", startedAt: Date.now(), lines: 0, systemAudio, speakers: true, partial: { me: "", them: "" } })
+      void keepAwake()
+      return
+    }
 
     if (!manifest) {
       const status = await modelStatus()
@@ -375,7 +416,6 @@ export async function startMeeting(sessionId: string, resume = false) {
       diarP.then((w) => w.terminate(), () => {})
       throw e
     }
-    diarTrack = systemAudio ? "them" : "me"
     diarOk = false
     diarP.then(
       (w) => {
@@ -415,6 +455,10 @@ function tap(stream: MediaStream, track: "me" | "them") {
   counts[track] = 0
   proc.onaudioprocess = (e) => {
     const samples = new Float32Array(e.inputBuffer.getChannelData(0))
+    if (onServer) {
+      queueAudio(track, samples)
+      return
+    }
     if (track === diarTrack && diarOk) {
       // A chunk starts where the track is now: diarization may start late.
       if (diarLen === 0) diarOffset = counts[track] / RATE
@@ -437,6 +481,90 @@ function tap(stream: MediaStream, track: "me" | "them") {
   }
   source.connect(proc)
   proc.connect(ctx.destination) // silent: the output buffer is never written
+}
+
+// --- recognition on the server ----------------------------------------------
+
+let audioTimer: number | null = null
+const audioOut: Record<"me" | "them", Uint8Array[]> = { me: [], them: [] }
+let sending = false
+// What a page offline for long keeps before dropping the oldest: 10 minutes a track.
+const AUDIO_KEEP = 10 * 60 * RATE
+const AUDIO_POST = 10 * RATE // bytes: 10 s of mu-law
+
+// ITU-T G.711 mu-law: 8 bits a sample, half of 16-bit PCM, made for speech.
+function ulaw(x: number) {
+  let s = Math.round(Math.max(-1, Math.min(1, x)) * 32767)
+  const sign = s < 0 ? 0x80 : 0
+  s = Math.min(32635, Math.abs(s)) + 0x84
+  let exp = 7
+  for (let mask = 0x4000; (s & mask) === 0 && exp > 0; mask >>= 1) exp--
+  const mant = (s >> (exp + 3)) & 0x0f
+  return ~(sign | (exp << 4) | mant) & 0xff
+}
+
+function queueAudio(track: "me" | "them", samples: Float32Array) {
+  const out = new Uint8Array(samples.length)
+  for (let i = 0; i < samples.length; i++) out[i] = ulaw(samples[i])
+  const q = audioOut[track]
+  q.push(out)
+  let n = q.reduce((a, b) => a + b.length, 0)
+  while (n > AUDIO_KEEP && q.length > 1) n -= q.shift()!.length
+}
+
+async function listen(sessionId: string) {
+  await post(sessionId, { action: "listen", diarize: diarTrack, tz: -new Date().getTimezoneOffset() })
+}
+
+// Up to the server, a track at a time and in order, at most AUDIO_POST a
+// request (a backlog after a network gap goes up in pieces); what fails is
+// sent again next time, in front of what came since.
+async function sendAudio() {
+  const id = state.sessionId
+  if (sending || !id) return
+  sending = true
+  try {
+    for (const track of ["me", "them"] as const) {
+      while (audioOut[track].length > 0) {
+        const all = audioOut[track]
+        let n = 0
+        let k = 0
+        while (k < all.length && (k === 0 || n + all[k].length <= AUDIO_POST)) n += all[k++].length
+        const parts = all.slice(0, k)
+        audioOut[track] = all.slice(k)
+        const body = new Uint8Array(n)
+        let at = 0
+        for (const p of parts) {
+          body.set(p, at)
+          at += p.length
+        }
+        try {
+          let res = await postAudio(id, track, body)
+          // The server lost its recogniser (a restart): start it again, once.
+          if (res.status === 409) {
+            await listen(id)
+            res = await postAudio(id, track, body)
+          }
+          if (!res.ok) throw new Error(`audio: ${res.status}`)
+          const m = (await res.json()).meeting
+          if (m) set({ lines: m.lines ?? state.lines, partial: { me: "", them: m.last ?? "" } })
+        } catch {
+          audioOut[track] = parts.concat(audioOut[track])
+          return
+        }
+      }
+    }
+  } finally {
+    sending = false
+  }
+}
+
+function postAudio(id: string, track: string, body: Uint8Array) {
+  return fetch(`/api/agents/${id}/meeting/audio?track=${track}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/octet-stream", ...auth() },
+    body: body as BodyInit,
+  })
 }
 
 function onAsr(e: MessageEvent) {
@@ -534,6 +662,10 @@ export async function askNow() {
 function teardown() {
   if (flushTimer) clearInterval(flushTimer)
   flushTimer = null
+  if (audioTimer) clearInterval(audioTimer)
+  audioTimer = null
+  audioOut.me = []
+  audioOut.them = []
   streams.forEach((s) => s.getTracks().forEach((t) => t.stop()))
   streams = []
   void ctx?.close()
@@ -554,6 +686,11 @@ export async function stopMeeting(sessionId = state.sessionId) {
   // What is still waiting for a speaker goes out unlabelled rather than lost.
   for (const h of held) outbox.push({ at: h.at, speaker: label(undefined), text: h.text })
   held = []
+  if (onServer) {
+    // What is still here goes up before the server finishes the meeting.
+    while (sending) await new Promise((r) => setTimeout(r, 100))
+    await sendAudio()
+  }
   await flush()
   teardown()
   set({ phase: "idle", startedAt: null, partial: { me: "", them: "" }, speakers: false })

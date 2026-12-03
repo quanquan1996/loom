@@ -63,6 +63,7 @@ defmodule Loom.Application do
       Loom.Notices,
       # Meeting mode: the speech-model download, and sentences batched to agents.
       Loom.Meeting.Models,
+      Loom.Meeting.Recognizer,
       Loom.Meeting,
       # Sleep: each scope's memory gone over by night. See its doc.
       Loom.Dream,

@@ -10,6 +10,7 @@ import { BackendIcon } from "./BackendIcon"
 import { BossPage, BossRow } from "./Boss"
 import { lastActive } from "./useLobby"
 import { SignInPage } from "./SignIn"
+import { authHeaders } from "./api"
 
 /**
  * The gear at the foot of the sidebar: this device's appearance and text sizes, the
@@ -105,6 +106,8 @@ export function SettingsDialog({
             <Agents />
 
             <P2pRow />
+
+            <MeetingRows />
 
             <BossRow onOpen={() => setPage("boss")} />
 
@@ -418,5 +421,88 @@ function Segmented<T extends string>({
         </button>
       ))}
     </div>
+  )
+}
+
+type Recognizer = {
+  place: "browser" | "server"
+  model: string
+  python: { ok: boolean; version?: string; error?: string }
+  models: Record<string, { label: string; installed: boolean; size: number }>
+  job: { model: string; got: number; total: number; step: string; error: string | null } | null
+  server: boolean
+}
+
+const MODEL_HINTS: Record<string, string> = {
+  qwen3: "Most accurate, and learns hotwords. About 1.5 CPU cores while a meeting runs.",
+  sensevoice: "Lighter and faster, less accurate; no hotwords.",
+}
+
+/** Meeting mode: where speech becomes text (`Loom.Meeting.Recognizer`), and the server's model. */
+function MeetingRows() {
+  const [r, setR] = useState<Recognizer | null>(null)
+  const call = async (method: string, path = "", body?: object) => {
+    const res = await fetch("/api/meeting/recognizer" + path, {
+      method,
+      headers: { "Content-Type": "application/json", ...authHeaders() },
+      body: body && JSON.stringify(body),
+    }).catch(() => null)
+    if (res?.ok) setR(await res.json())
+  }
+  useEffect(() => {
+    void call("GET")
+  }, [])
+  const installing = !!r?.job && !r.job.error
+  useEffect(() => {
+    if (!installing) return
+    const t = setInterval(() => void call("GET"), 1000)
+    return () => clearInterval(t)
+  }, [installing])
+  if (!r) return null
+
+  const m = r.models[r.model]
+  const job = r.job?.model === r.model ? r.job : null
+  const mb = (n: number) => `${Math.round(n / 1048576)} MB`
+  let state: ReactNode
+  if (!r.python.ok) state = `The server can't: ${r.python.error}. Meetings use this device.`
+  else if (job?.error) state = `Install failed: ${job.error}`
+  else if (job) state = job.step === "unpacking" ? "Unpacking…" : `Installing… ${mb(job.got)} / ${mb(job.total)}`
+  else state = `Not installed (about ${mb(m?.size ?? 0)}). Meetings use this device until it is.`
+
+  return (
+    <>
+      <Row
+        label="Meeting transcription"
+        hint="Where meeting mode turns speech into text. On the server, this device only listens: less battery, a better model."
+      >
+        <Segmented<Recognizer["place"]>
+          value={r.place}
+          options={[
+            ["browser", "This device"],
+            ["server", "Server"],
+          ]}
+          onChange={(place) => void call("PUT", "", { place })}
+        />
+      </Row>
+      {r.place === "server" && (
+        <Row label="Server model" hint={(MODEL_HINTS[r.model] ?? "") + (m?.installed ? " Installed." : "")}>
+          <Segmented<string>
+            value={r.model}
+            options={Object.entries(r.models).map(([k, v]) => [k, v.label] as [string, string])}
+            onChange={(model) => void call("PUT", "", { model })}
+          />
+        </Row>
+      )}
+      {r.place === "server" && !m?.installed && (
+        <div className="settings-row">
+          <span className="settings-hint meeting-install-state">{state}</span>
+          {r.python.ok && !installing && (
+            <button className="settings-action" onClick={() => void call("POST", "/install", { model: r.model })}>
+              {job?.error ? "Retry" : "Install"}
+            </button>
+          )}
+        </div>
+      )}
+    </>
   )
 }

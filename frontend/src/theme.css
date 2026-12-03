@@ -1207,6 +1207,27 @@ pre.code,
   height: 0.95rem;
 }
 
+/* Settings' own small button (Install), shaped like the segmented control. */
+.settings-action {
+  flex: 0 0 auto;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.settings-action:hover {
+  background: color-mix(in srgb, var(--fg) 14%, transparent);
+}
+
+.meeting-install-state {
+  flex: 1;
+}
+
 /* Agents: a line each — its name, whether it is the default, its switch. */
 .settings-row.agents {
   flex-direction: column;
