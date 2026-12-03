@@ -20,11 +20,16 @@ defmodule Loom.Meeting do
   minutes come from the whole meeting, not from what is left of the
   conversation after compaction.
 
+  Sentences come from the page, or — when Settings put recognition on the
+  server (`Loom.Meeting.Recognizer`) — from the meeting's `Loom.Meeting.Engine`,
+  which the page feeds with audio instead.
+
   Works for any backend: it only uses `Loom.Agent.Session.submit/3`.
   """
   use GenServer
 
   alias Loom.Agent.Session
+  alias Loom.Meeting.{Engine, Recognizer}
 
   @every 30_000
   # Nothing heard for this long — the meeting is over, or the page that was
@@ -37,10 +42,73 @@ defmodule Loom.Meeting do
 
   @doc "`title`: what to call the chat if it has no title yet (the page's local time)."
   def start(id, title \\ nil), do: GenServer.call(__MODULE__, {:start, id, title})
-  def stop(id), do: GenServer.call(__MODULE__, {:stop, id})
+
+  def stop(id) do
+    drain(id)
+    GenServer.call(__MODULE__, {:stop, id})
+  end
 
   @doc "Backed out before anything was heard: no minutes."
-  def cancel(id), do: GenServer.call(__MODULE__, {:cancel, id})
+  def cancel(id) do
+    drain(id)
+    GenServer.call(__MODULE__, {:cancel, id})
+  end
+
+  @doc """
+  Recognition on the server: start this meeting's recogniser (or keep the one
+  running) and wait until it is ready. `diarize`: the track whose voices are
+  told apart; `tz`: the page's offset from UTC in minutes, for the times.
+  """
+  def listen(id, diarize, tz) do
+    with {:ok, opts} <-
+           (case Recognizer.server_opts() do
+              {:ok, o} -> {:ok, o}
+              :browser -> {:error, :not_on_server}
+            end),
+         {:ok, nil} <- GenServer.call(__MODULE__, {:engine, id}) do
+      diarize = if diarize in ["me", "them", "none"], do: diarize, else: "them"
+      tz = if is_integer(tz) and abs(tz) <= 14 * 60, do: tz, else: 0
+      {:ok, pid} = Engine.start(id, Map.merge(opts, %{diarize: diarize, tz: tz}))
+
+      with :ok <- Engine.await_ready(pid),
+           :ok <- GenServer.call(__MODULE__, {:engine, id, pid}) do
+        :ok
+      else
+        e ->
+          Process.exit(pid, :kill)
+          e
+      end
+    else
+      {:ok, pid} when is_pid(pid) -> Engine.await_ready(pid)
+      e -> e
+    end
+  end
+
+  @doc "The page's audio for a meeting recognised on the server: 16 kHz mono s16le."
+  def audio(id, track, pcm) do
+    case GenServer.call(__MODULE__, {:engine, id}) do
+      {:ok, pid} when is_pid(pid) ->
+        Engine.audio(pid, track, pcm)
+        {:ok, GenServer.call(__MODULE__, {:info, id})}
+
+      {:ok, nil} ->
+        {:error, :not_listening}
+
+      e ->
+        e
+    end
+  end
+
+  # The last sentences of a recogniser on the server, before the meeting ends.
+  defp drain(id) do
+    with {:ok, pid} when is_pid(pid) <- GenServer.call(__MODULE__, {:engine, id}) do
+      case Engine.drain(pid) do
+        [] -> :ok
+        lines -> GenServer.call(__MODULE__, {:engine_lines_sync, id, lines})
+      end
+    end
+  end
+
   def ask(id), do: GenServer.call(__MODULE__, {:ask, id})
   def lines(id, lines), do: GenServer.call(__MODULE__, {:lines, id, lines})
   def info(id), do: GenServer.call(__MODULE__, {:info, id})
@@ -142,6 +210,30 @@ defmodule Loom.Meeting do
     end
   end
 
+  def handle_call({:engine, id}, _from, state) do
+    case state[id] do
+      nil -> {:reply, {:error, :not_running}, state}
+      m -> {:reply, {:ok, m[:engine]}, state}
+    end
+  end
+
+  def handle_call({:engine, id, pid}, _from, state) do
+    case state[id] do
+      nil ->
+        {:reply, {:error, :not_running}, state}
+
+      m ->
+        if old = m[:engine], do: Process.exit(old, :kill)
+        Process.monitor(pid)
+        {:reply, :ok, Map.put(state, id, Map.put(m, :engine, pid))}
+    end
+  end
+
+  def handle_call({:engine_lines_sync, id, lines}, _from, state) do
+    {:noreply, state} = handle_cast({:engine_lines, id, lines}, state)
+    {:reply, :ok, state}
+  end
+
   def handle_call({:stop, id}, _from, state) do
     case Map.pop(state, id) do
       {nil, state} ->
@@ -158,7 +250,8 @@ defmodule Loom.Meeting do
       {nil, state} ->
         {:reply, :ok, state}
 
-      {%{count: 0}, state} ->
+      {%{count: 0} = m, state} ->
+        quiet_engine(m)
         _ = Session.submit(id, "【会议取消】还没开始听就取消了，不用出纪要。", origin: @origin)
         {:reply, :ok, state}
 
@@ -182,14 +275,7 @@ defmodule Loom.Meeting do
         {:reply, {:error, :not_running}, state}
 
       m ->
-        text =
-          for %{"text" => t} = l <- lines, is_binary(t), String.trim(t) != "" do
-            "[#{l["at"] || stamp(:time)}] #{l["speaker"] || "?"}: #{String.trim(t)}"
-          end
-
-        if text != [], do: File.write!(m.file, Enum.join(text, "\n") <> "\n", [:append])
-        heard = if text == [], do: m.heard, else: now()
-        m = %{m | pending: Enum.reverse(text) ++ m.pending, count: m.count + length(text), heard: heard}
+        m = add_lines(m, lines)
         {:reply, {:ok, view(m)}, Map.put(state, id, m)}
     end
   end
@@ -199,10 +285,42 @@ defmodule Loom.Meeting do
   end
 
   @impl true
+  def handle_cast({:engine_lines, id, lines}, state) do
+    case state[id] do
+      nil -> {:noreply, state}
+      m -> {:noreply, Map.put(state, id, add_lines(m, lines))}
+    end
+  end
+
+  defp add_lines(m, lines) do
+    text =
+      for %{"text" => t} = l <- lines, is_binary(t), String.trim(t) != "" do
+        "[#{l["at"] || stamp(:time)}] #{l["speaker"] || "?"}: #{String.trim(t)}"
+      end
+
+    if text != [], do: File.write!(m.file, Enum.join(text, "\n") <> "\n", [:append])
+    heard = if text == [], do: m.heard, else: now()
+    last_line = List.last(text) || m[:last_line]
+
+    %{m | pending: Enum.reverse(text) ++ m.pending, count: m.count + length(text), heard: heard}
+    |> Map.put(:last_line, last_line)
+  end
+
+  @impl true
+  def handle_info({:DOWN, _, :process, pid, _}, state) do
+    {:noreply,
+     Map.new(state, fn {id, m} ->
+       {id, if(m[:engine] == pid, do: Map.put(m, :engine, nil), else: m)}
+     end)}
+  end
+
   def handle_info(:tick, state) do
     {quiet, live} = Enum.split_with(state, fn {_id, m} -> now() - m.heard >= @quiet end)
+
     for {id, m} <- quiet do
       # Opened and never started (the prompt goes out on opening): nothing to sum up.
+      quiet_engine(m)
+
       if m.count == 0,
         do: Session.submit(id, "【会议取消】打开后一直没有开始，不用出纪要。", origin: @origin),
         else: finish(id, m, "（#{div(@quiet, 60_000)} 分钟没有声音，自动结束）")
@@ -212,7 +330,10 @@ defmodule Loom.Meeting do
   end
 
   defp finish(id, m, why \\ "") do
+    quiet_engine(m)
+
     tail = if m.pending == [], do: "", else: (m.pending |> Enum.reverse() |> Enum.sort() |> Enum.join("\n")) <> "\n\n"
+
     _ = Session.submit(id, tail <> "【会议结束】#{why}完整转写在 `#{m.file}`。", origin: @origin)
   end
 
@@ -256,8 +377,18 @@ defmodule Loom.Meeting do
     end
   end
 
+  defp quiet_engine(m), do: if(pid = m[:engine], do: Process.exit(pid, :kill))
+
   defp view(m),
-    do: %{file: m.file, lines: m.count, pending: length(m.pending), started: m.started, hotwords_rev: hotwords_rev()}
+    do: %{
+      file: m.file,
+      lines: m.count,
+      pending: length(m.pending),
+      started: m.started,
+      hotwords_rev: hotwords_rev(),
+      last: m[:last_line],
+      server: is_pid(m[:engine])
+    }
 
   defp transcript_path(id),
     do: Path.join([Loom.Agent.Store.session_dir(id), "meeting", "#{stamp(:file)}.md"])

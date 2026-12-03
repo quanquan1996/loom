@@ -76,6 +76,7 @@ export function MeetingDialog() {
                 side is heard. Your microphone is you. Headphones keep the two apart.
               </p>
               <p>No screen to share (a phone, or a meeting in the room): only the microphone is used.</p>
+              {m.server && <p className="settings-hint">Speech is recognised on the server; this device only listens.</p>}
             </>
           )}
 

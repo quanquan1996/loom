@@ -48,6 +48,10 @@ defmodule LoomWeb.Router do
     delete "/agents/:id", AgentSessionController, :delete
     get "/agents/:id/meeting", MeetingController, :show
     post "/agents/:id/meeting", MeetingController, :update
+    post "/agents/:id/meeting/audio", MeetingController, :audio
+    get "/meeting/recognizer", MeetingController, :recognizer
+    put "/meeting/recognizer", MeetingController, :put_recognizer
+    post "/meeting/recognizer/install", MeetingController, :install
     get "/meeting/models", MeetingController, :models
     get "/meeting/hotwords", MeetingController, :hotwords
     post "/meeting/models", MeetingController, :fetch
