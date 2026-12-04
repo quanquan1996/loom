@@ -266,6 +266,28 @@ defmodule LoomWeb.ProjectControllerTest do
       assert %{payload: %{messages: []}} = events |> Enum.filter(&(&1.kind == :queue)) |> List.last()
     end
 
+    test "stopped while it waits, the next message continues with it", %{conn: conn} do
+      create_project(conn, %{name: "Blog"})
+      with_classifier(nil)
+
+      %{"id" => id} =
+        conn |> post(~p"/api/agents", %{backend: "claude_code"}) |> json_response(201)
+
+      {:ok, :started} = Agent.submit(id, "why is the largest tier slow")
+      :ok = Agent.interrupt(id)
+      # Typed while the stopped classification is still out: it continues the
+      # session, going out with the first message, rather than waiting on it.
+      {:ok, :started} = Agent.submit(id, "rt")
+      text = BackendStub.await_turn()
+      assert text =~ "why is the largest tier slow"
+      assert text =~ "rt"
+
+      {:ok, %{events: events}} = Agent.attach(id)
+
+      assert [_one] =
+               Enum.filter(events, &(&1.kind == :status and &1.payload.status == :interrupted))
+    end
+
     test "nowhere when no project fits, and only for the first message", %{conn: conn} do
       create_project(conn, %{name: "Blog"})
       with_classifier(nil)
