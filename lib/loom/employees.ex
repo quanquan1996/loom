@@ -1008,7 +1008,7 @@ defmodule Loom.Employees do
     with id when is_binary(id) <- e["work_session"],
          true <- Agent.exists?(id),
          %{status: status} <- Agent.info(id) do
-      status in [:starting, :running]
+      Loom.Agent.Status.busy?(status)
     else
       _ -> false
     end

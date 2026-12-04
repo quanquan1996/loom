@@ -164,6 +164,19 @@ defmodule Loom.Agent.RestoreTest do
       BackendStub.refute_turn()
     end
 
+    test "a first message still waiting for its project goes out on the way back" do
+      id = new_session()
+      stop_and_wait(id)
+      # As a restart during the classification leaves it: no turn ever started.
+      {:ok, meta} = Store.read_meta(id)
+      Store.write_meta(id, %{meta | status: "classifying", queue: ["hello"]})
+
+      {:ok, _pid} = Agent.restore_session(id)
+
+      assert BackendStub.await_turn() == "hello"
+      assert Agent.info(id).queue == []
+    end
+
     test "a session that was mid-turn comes back interrupted, not resumed" do
       id = new_session()
       Agent.submit(id, "a long job")

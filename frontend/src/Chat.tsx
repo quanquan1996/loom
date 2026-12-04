@@ -94,6 +94,7 @@ import {
   type Notice,
   type OutputFile,
   isOwnChat,
+  isBusyStatus,
 } from "./api"
 import "./Chat.css"
 
@@ -460,7 +461,10 @@ export function Chat({
         )}
 
         <div className="dock" ref={dockRef} hidden={sharing}>
-        {transcript.queue.length > 0 && (
+        {/* While a first message waits for its project, the "queue" is that
+            message itself (and whatever follows it), already shown as bubbles:
+            a panel saying they wait would read as stuck. */}
+        {transcript.queue.length > 0 && transcript.status !== "classifying" && (
           <QueuePanel
             messages={transcript.queue}
             interrupted={transcript.status === "interrupted"}
@@ -471,7 +475,10 @@ export function Chat({
         <MeetingBar sessionId={session.id} />
         <MeetingDialog />
         <Composer
-          busy={busy}
+          // No turn exists while the project is picked, so nothing to stop —
+          // and a stop button appearing under the finger that just pressed
+          // send is how a double tap used to park the message.
+          busy={busy && transcript.status !== "classifying"}
           interrupted={transcript.status === "interrupted"}
           attachments={attachments}
           refs={refs}
@@ -2036,14 +2043,15 @@ function Clock({ at }: { at: number }) {
  * is already a notice in the transcript.
  */
 function Working({ status, queued }: { status: string; queued: number }) {
-  if (status !== "starting" && status !== "running") return null
+  if (!isBusyStatus(status)) return null
   return (
     <div className={"working " + status} role="status">
       <span className="working-dot" />
       {/* `starting` is the backend booting — seconds for a cold Claude Code
-          process. Saying so beats looking hung. */}
-      {status === "starting" ? "Starting…" : "Working…"}
-      {queued > 0 ? ` · ${queued} queued` : ""}
+          process; `classifying` the first message waiting for its project.
+          Saying so beats looking hung. */}
+      {status === "classifying" ? "Choosing a project…" : status === "starting" ? "Starting…" : "Working…"}
+      {queued > 0 && status !== "classifying" ? ` · ${queued} queued` : ""}
     </div>
   )
 }

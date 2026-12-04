@@ -17,9 +17,10 @@ defmodule Loom.Agent.Session do
   is working is handed straight over rather than queued: the point of typing "no,
   not like that" is that it lands before the work is finished.
 
-  The queue therefore exists for exactly one case — `:interrupted`, where no turn
-  is running to join. Those messages wait, and go out merged with whatever the
-  user types next; three things said at once should reach the model together,
+  The queue therefore exists for the two statuses with no turn to join:
+  `:classifying`, where a new session's first message waits for its project and
+  whatever follows goes out with it, and `:interrupted`. Parked messages wait,
+  and go out merged with whatever the user types next; three things said at once should reach the model together,
   because the third is usually the one that overrules the first two.
 
   If steering fails (Codex refuses when the turn ended under us) the message
@@ -87,6 +88,8 @@ defmodule Loom.Agent.Session do
   use GenServer, restart: :transient
 
   require Logger
+
+  import Loom.Agent.Status, only: [busy: 1]
 
   alias Loom.Agent.Backend
   alias Loom.Agent.Files
@@ -522,10 +525,20 @@ defmodule Loom.Agent.Session do
           announce(state)
           {:ok, state}
 
-        # `:starting` with a queue was still waiting for its project, so no
-        # turn was ever started.
+        # A `:starting` with a queue is a classification saved by an older
+        # Loom, from before `:classifying`: it falls through to interrupted.
         adopted? and meta[:status] == "starting" and state.queue == [] ->
           state = %{state | status: :starting}
+          announce(state)
+          {:ok, state}
+
+        # Still choosing its project: no turn was ever started, so nothing was
+        # lost but the classifier's answer. The first message goes out where
+        # the session already is.
+        meta[:status] == "classifying" ->
+          token = make_ref()
+          send(self(), {:classified, token, nil})
+          state = %{state | status: :classifying, classifying: token}
           announce(state)
           {:ok, state}
 
@@ -705,6 +718,12 @@ defmodule Loom.Agent.Session do
     {:reply, :ok, state}
   end
 
+  # No turn to stop yet: the first message (and anything typed since) parks,
+  # and the classifier's answer will find the session no longer waiting for it.
+  def handle_call(:interrupt, _from, %{status: :classifying} = state) do
+    {:reply, :ok, interrupted(state, "interrupted")}
+  end
+
   def handle_call(:interrupt, _from, state) do
     case Backend.impl(state.backend).interrupt(state.handle) do
       {:ok, handle} ->
@@ -775,7 +794,7 @@ defmodule Loom.Agent.Session do
   end
 
   def handle_call({:seed, display, prompt, origin}, _from, state) do
-    if state.turns > 0 or state.status in [:starting, :running] do
+    if state.turns > 0 or busy(state.status) do
       {:reply, {:error, :busy}, state}
     else
       state =
@@ -854,7 +873,7 @@ defmodule Loom.Agent.Session do
   end
 
   def handle_call({:move, _project_id}, _from, %{status: status} = state)
-      when status in [:starting, :running] do
+      when busy(status) do
     {:reply, {:error, :busy}, state}
   end
 
@@ -862,7 +881,7 @@ defmodule Loom.Agent.Session do
     do: {:reply, :ok, state}
 
   def handle_call(:promote, _from, %{status: status} = state)
-      when status in [:starting, :running] do
+      when busy(status) do
     {:reply, {:error, :busy}, state}
   end
 
@@ -989,7 +1008,7 @@ defmodule Loom.Agent.Session do
   end
 
   def handle_info(:release_backend, %{status: status} = state)
-      when status in [:starting, :running] do
+      when busy(status) do
     # A turn started between the timer firing and this landing. Leave it alone
     # and try again when that turn ends.
     {:noreply, %{state | release_timer: nil}}
@@ -1000,7 +1019,7 @@ defmodule Loom.Agent.Session do
   end
 
   def handle_info(:reload_backend, %{status: status} = state)
-      when status in [:starting, :running] do
+      when busy(status) do
     {:noreply, %{state | reload_after_turn: true}}
   end
 
@@ -1012,7 +1031,7 @@ defmodule Loom.Agent.Session do
   # into the handle and Claude Code lets its process go once the turn ends, as
   # `/reload` would; Codex reads it at its next resume.
   def handle_info(:refresh_instructions, %{handle: handle, status: status} = state)
-      when is_map(handle) and status in [:starting, :running] do
+      when is_map(handle) and busy(status) do
     project = project_of(state.project_id)
     text = instructions(state.id, project)
 
@@ -1046,7 +1065,12 @@ defmodule Loom.Agent.Session do
 
   # The first message's project, or the timeout: whichever comes first starts
   # the turn. The other finds the token gone and is dropped.
-  def handle_info({:classified, token, project_id}, %{classifying: token} = state) do
+  # Only while still `:classifying`: an interrupt meanwhile parked the
+  # message, and a late answer must not start a turn behind the user's back.
+  def handle_info(
+        {:classified, token, project_id},
+        %{status: :classifying, classifying: token} = state
+      ) do
     state = %{state | classifying: nil}
 
     state =
@@ -1055,8 +1079,7 @@ defmodule Loom.Agent.Session do
         project -> relocate_to(state, project, true)
       end
 
-    # Interrupted while it waited: the message stays parked, like any other.
-    {:noreply, if(state.status == :starting, do: drain(state), else: state)}
+    {:noreply, drain(state)}
   end
 
   def handle_info({:classified, _token, _project_id}, state), do: {:noreply, state}
@@ -1152,6 +1175,9 @@ defmodule Loom.Agent.Session do
   # An interrupted session stays interrupted across a restart: its queue is
   # parked and the user has not continued yet.
   defp settled_status(%{status: :interrupted}), do: :interrupted
+  # Nor has a first message waiting for its project gone out: it does on the
+  # way back (see `init/1`), rather than sitting in the queue of an idle session.
+  defp settled_status(%{status: :classifying}), do: :classifying
   defp settled_status(_state), do: :idle
 
   # ── The turn ────────────────────────────────────────────────────────────
@@ -1226,7 +1252,7 @@ defmodule Loom.Agent.Session do
     message = Keyword.get(opts, :prompt) || text |> Files.prompt(files) |> Refs.prompt(refs)
 
     cond do
-      state.classifying != nil ->
+      state.status == :classifying ->
         # No turn yet to steer into: it goes out with the first message.
         state = Map.update!(state, :queue, &(&1 ++ [message]))
         {:reply, {:ok, :queued}, persist_and_broadcast_queue(state)}
@@ -1305,7 +1331,7 @@ defmodule Loom.Agent.Session do
     end)
 
     Process.send_after(self(), {:classified, token, nil}, @classify_timeout_ms)
-    set_status(%{state | classifying: token}, :starting)
+    set_status(%{state | classifying: token}, :classifying)
   end
 
   # Into `project`, or out of any with nil: the backend carries on from the
@@ -1456,15 +1482,12 @@ defmodule Loom.Agent.Session do
         # `:starting` rather than `:running`: Claude Code takes seconds to boot
         # before it says anything, and a UI with no state for that gap looks
         # hung. The backend's own status event moves us to `:running`.
-        state = checkpoint(%{state | handle: handle, queue: [], notice: nil})
-
-        # Already `:starting` when a first message waited for its project
-        # (`classify/2`): `set_status` is then a no-op, so nothing would tell
-        # a client that joined during the wait — its snapshot showed the
-        # message queued — that the queue went out.
-        if state.status == :starting,
-          do: persist_and_broadcast_queue(state),
-          else: set_status(state, :starting)
+        # The queue went out: said explicitly, not left for clients to infer
+        # from the status change.
+        %{state | handle: handle, queue: [], notice: nil}
+        |> checkpoint()
+        |> persist_and_broadcast_queue()
+        |> set_status(:starting)
 
       {:error, reason} ->
         # The queue is cleared only on success. Dropping the user's message
@@ -1478,13 +1501,8 @@ defmodule Loom.Agent.Session do
   end
 
   # One status event, carrying the reason: `set_status` would send a second,
-  # and every client shows each as its own "interrupted" line.
-  #
-  # Stopping while the first message waits for its project also drops that
-  # wait. Left running, it kept `classifying` set, so the user's "continue"
-  # took the classifying branch of `take/3` — queued behind a classification
-  # whose result then found the session interrupted and started nothing. Both
-  # messages sat parked until a third.
+  # and every client shows each as its own "interrupted" line. Any pending
+  # classification is dropped with the token, so its answer is ignored.
   defp interrupted(state, message) do
     state = %{state | status: :interrupted, classifying: nil}
 

@@ -36,8 +36,6 @@ defmodule Loom.Restarter do
   # user may be mid-way through sending the next message.
   @settle_ms 2_000
 
-  @busy [:starting, :running]
-
   # ── Public API ──────────────────────────────────────────────────────────
 
   def start_link(opts) do
@@ -159,7 +157,7 @@ defmodule Loom.Restarter do
   defp waiting_on(%{status: status}), do: status
 
   defp busy(state) do
-    for {id, {_seq, status}} <- state.sessions, status in @busy, do: id
+    for {id, {_seq, status}} <- state.sessions, Loom.Agent.Status.busy?(status), do: id
   end
 
   # Idle now: check again shortly rather than stopping on the spot. Busy again:

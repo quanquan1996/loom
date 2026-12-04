@@ -337,6 +337,7 @@ samp,
 }
 
 .switcher-crumb.running,
+.switcher-crumb.classifying,
 .switcher-crumb.starting {
   background: var(--green);
 }

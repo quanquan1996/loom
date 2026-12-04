@@ -1,4 +1,4 @@
-import type { AgentFile, AgentInfo, AgentStatus, AgentUsage, OutputFile } from "./api"
+import { isBusyStatus, type AgentFile, type AgentInfo, type AgentStatus, type AgentUsage, type OutputFile } from "./api"
 import type { LocalFile } from "./useAttachments"
 
 /**
@@ -329,7 +329,7 @@ export function dropPending(t: Transcript, clientMsgId: string): Transcript {
 
 /** Whether a turn is in flight — which is not the same as "not idle". */
 export function isBusy(t: Transcript): boolean {
-  return t.status === "starting" || t.status === "running"
+  return isBusyStatus(t.status)
 }
 
 // ── Timeline ───────────────────────────────────────────────────────────────

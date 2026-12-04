@@ -271,7 +271,7 @@ defmodule Loom.Dream do
       in_window?(local_hour(now, state.utc_offset), state.window) and
       now - last >= @gap_ms and
       Enum.any?(awake, &(active_at(&1) > last)) and
-      not Enum.any?(mine, &(&1.status in [:starting, :running])) and
+      not Enum.any?(mine, &Loom.Agent.Status.busy?(&1.status)) and
       Enum.all?(awake, &(now - active_at(&1) >= @quiet_ms))
   end
 
@@ -305,7 +305,8 @@ defmodule Loom.Dream do
   defp not_sleeping(state, scope) do
     with id when is_binary(id) <- scope_state(state, scope)["session"],
          true <- Agent.exists?(id),
-         %{status: status} when status in [:starting, :running] <- Agent.info(id) do
+         %{status: status} <- Agent.info(id),
+         true <- Loom.Agent.Status.busy?(status) do
       {:error, :sleeping}
     else
       _ -> :ok
