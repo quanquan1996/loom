@@ -1491,10 +1491,20 @@ defmodule Loom.Agent.Session do
     end
   end
 
+  # One status event, carrying the reason: `set_status` would send a second,
+  # and every client shows each as its own "interrupted" line.
+  #
+  # Stopping while the first message waits for its project also drops that
+  # wait. Left running, it kept `classifying` set, so the user's "continue"
+  # took the classifying branch of `take/3` — queued behind a classification
+  # whose result then found the session interrupted and started nothing. Both
+  # messages sat parked until a third.
   defp interrupted(state, message) do
+    state = %{state | status: :interrupted, classifying: nil}
+
     state
     |> emit(:status, %{status: :interrupted, queued: length(state.queue), message: message})
-    |> set_status(:interrupted)
+    |> tap(&persist_meta/1)
     |> schedule_release()
   end
 
