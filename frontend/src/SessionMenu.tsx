@@ -1,7 +1,7 @@
 import { Archive, ArchiveRestore, Check, ChevronLeft, ChevronRight, CornerDownRight, Folder, FolderInput, FolderMinus, Pencil, Pin, PinOff, Trash2 } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react"
 import { createPortal } from "react-dom"
-import { isArchived, type AgentBackend, type AgentInfo, type Project } from "./api"
+import { isArchived, isBusyStatus, type AgentBackend, type AgentInfo, type Project } from "./api"
 import { BackendIcon } from "./BackendIcon"
 import { useOffered } from "./backends"
 
@@ -91,7 +91,7 @@ export function SessionMenu({
     }
   }
 
-  const busy = session.status === "starting" || session.status === "running"
+  const busy = isBusyStatus(session.status)
   const current = projects.find((p) => p.id === session.project_id) ?? null
   const archived = isArchived(session)
 

@@ -271,6 +271,7 @@
 
 /* The backend booting. Seconds for Claude Code on a session's first turn (or
    the first after it idled) — without a state for it the UI looks hung. */
+.chip.status.classifying,
 .chip.status.starting {
   color: var(--fg-dim);
 }
@@ -779,6 +780,7 @@ pre.code {
   animation: working-pulse 1.2s ease-in-out infinite;
 }
 
+.working.classifying .working-dot,
 .working.starting .working-dot {
   background: var(--fg-dim);
 }

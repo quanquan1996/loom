@@ -266,6 +266,23 @@ defmodule LoomWeb.ProjectControllerTest do
       assert %{payload: %{messages: []}} = events |> Enum.filter(&(&1.kind == :queue)) |> List.last()
     end
 
+    test "while it waits the session says so, and stopping it starts nothing", %{conn: conn} do
+      create_project(conn, %{name: "Blog"})
+      with_classifier(nil)
+
+      %{"id" => id} =
+        conn |> post(~p"/api/agents", %{backend: "claude_code"}) |> json_response(201)
+
+      {:ok, :started} = Agent.submit(id, "hello")
+      assert Agent.info(id).status == :classifying
+      :ok = Agent.interrupt(id)
+
+      # The classifier's answer arrives after the stop and must not start a
+      # turn behind the user's back.
+      BackendStub.refute_turn(150)
+      assert %{status: :interrupted, queue: [_]} = Agent.info(id)
+    end
+
     test "stopped while it waits, the next message continues with it", %{conn: conn} do
       create_project(conn, %{name: "Blog"})
       with_classifier(nil)

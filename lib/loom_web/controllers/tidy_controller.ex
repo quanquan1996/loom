@@ -365,7 +365,7 @@ defmodule LoomWeb.TidyController do
         {:ok, info} ->
           cond do
             id == caller -> {:error, "#{id}: the session you are in"}
-            info.status in [:starting, :running] -> {:error, "#{id}: in the middle of a turn"}
+            Loom.Agent.Status.busy?(info.status) -> {:error, "#{id}: in the middle of a turn"}
             MapSet.member?(open, id) -> {:error, "#{id}: has an open notice in the bell"}
             true -> nil
           end

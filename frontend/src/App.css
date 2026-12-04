@@ -218,6 +218,7 @@
   background: var(--line);
 }
 
+.dot.classifying,
 .dot.starting {
   background: var(--fg-dim);
   animation: pulse 1.4s ease-in-out infinite;

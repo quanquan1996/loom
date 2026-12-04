@@ -42,7 +42,7 @@ defmodule Loom.Agent do
 
   @doc "Whether the session is mid-turn. One that is not running is not."
   def busy?(id) do
-    exists?(id) and info(id).status in [:starting, :running]
+    exists?(id) and Loom.Agent.Status.busy?(info(id).status)
   catch
     :exit, _ -> false
   end

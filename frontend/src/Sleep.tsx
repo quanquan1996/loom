@@ -11,6 +11,7 @@ import {
   type AgentInfo,
   type Dream,
   type Memory,
+  isBusyStatus,
 } from "./api"
 import "./Sleep.css"
 
@@ -28,7 +29,7 @@ export type SleepTab = "report" | "memory" | "settings"
 
 export const isDream = (s: AgentInfo) => s.kind === "dream"
 export const scopeOf = (s: AgentInfo) => s.project_id ?? "home"
-const busy = (s: AgentInfo) => s.status === "starting" || s.status === "running"
+const busy = (s: AgentInfo) => isBusyStatus(s.status)
 /** Something it said that the user has not seen yet. */
 export const unread = (s: AgentInfo) => !busy(s) && s.seq > (s.seen_seq ?? 0)
 

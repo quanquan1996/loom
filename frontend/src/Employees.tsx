@@ -51,6 +51,7 @@ import {
   type Kpi,
   type KpiAttrs,
   type Project,
+  isBusyStatus,
 } from "./api"
 import "./Employees.css"
 
@@ -68,7 +69,7 @@ export type EmployeeTab = "chat" | "kpis" | "updates" | "reports" | "settings"
 
 export const isEmployeeSession = (s: AgentInfo) => s.kind === "employee_chat" || s.kind === "employee_work"
 
-const busy = (s: AgentInfo | undefined) => s !== undefined && (s.status === "starting" || s.status === "running")
+const busy = (s: AgentInfo | undefined) => s !== undefined && isBusyStatus(s.status)
 /** Its work session said something the user has not read. */
 export const hasNews = (work: AgentInfo | undefined) =>
   work !== undefined && !busy(work) && work.seq > (work.seen_seq ?? 0)

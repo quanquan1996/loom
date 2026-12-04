@@ -353,6 +353,10 @@ export type AgentUsage = Record<string, unknown>
 export type AgentBackend = "claude_code" | "codex" | "kiro" | "agy" | "codebuddy" | "grok"
 
 /**
+ * `classifying` is a new session's first message waiting for its project to be
+ * picked (seconds). No turn exists yet: nothing to stop, and anything typed
+ * meanwhile goes out with that first message.
+ *
  * `starting` is the gap between asking the backend to begin and it saying
  * anything — a cold Claude Code process takes seconds to boot.
  * Without a state for it the UI looks hung.
@@ -360,7 +364,11 @@ export type AgentBackend = "claude_code" | "codex" | "kiro" | "agy" | "codebuddy
  * `interrupted` is not a transition but a resting state: the turn was stopped
  * and the queue is parked until the user types.
  */
-export type AgentStatus = "idle" | "starting" | "running" | "interrupted"
+export type AgentStatus = "idle" | "classifying" | "starting" | "running" | "interrupted"
+
+/** Whether a session in `status` will start or finish a turn on its own. */
+export const isBusyStatus = (status: AgentStatus | string | undefined): boolean =>
+  status === "classifying" || status === "starting" || status === "running"
 
 export type AgentInfo = {
   id: string

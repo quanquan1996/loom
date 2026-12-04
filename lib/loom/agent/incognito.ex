@@ -20,7 +20,7 @@ defmodule Loom.Agent.Incognito do
     for s <- sessions,
         s.kind == "incognito",
         s[:pinned] != true,
-        s.status not in [:starting, :running],
+        not Loom.Agent.Status.busy?(s.status),
         now - (s[:last_active_at] || s[:created_at] || now) >= @max_age_ms,
         do: s.id
   end

@@ -89,7 +89,7 @@ defmodule Loom.Agent.Carry do
     cond do
       info.backend != :claude_code -> {:read, :backend}
       meta[:cc_started] != true or not is_binary(meta[:cc_session_id]) -> {:read, :empty}
-      info.status in [:starting, :running] -> {:read, :busy}
+      Loom.Agent.Status.busy?(info.status) -> {:read, :busy}
       ended_in_error?(id) -> {:read, :error}
       long?(info) -> {:read, :long}
       true -> {:fork, meta[:cc_session_id]}
