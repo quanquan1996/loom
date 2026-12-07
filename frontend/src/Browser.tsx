@@ -59,14 +59,21 @@ function pasteInto(c: RFB, text: string) {
     c.sendKey(0x76, "KeyV", false)
   }
   if (!text) return press()
-  // noVNC 1.7.0's own record of what the server offers: text, and "notify".
+  // noVNC 1.7.0's own record of what the server offers.
   const offers = c as unknown as {
+    _sock: unknown
     _clipboardServerCapabilitiesFormats?: Record<number, unknown>
     _clipboardServerCapabilitiesActions?: Record<number, unknown>
   }
-  const announced = !!(
-    offers._clipboardServerCapabilitiesFormats?.[1] && offers._clipboardServerCapabilitiesActions?.[0x08000000]
-  )
+  const utf8 = !!offers._clipboardServerCapabilitiesFormats?.[1]
+  const announced = utf8 && !!offers._clipboardServerCapabilitiesActions?.[0x08000000]
+  // Extended clipboard without "notify" (LibVNCServer, so macVNC): noVNC
+  // would fall back to Latin-1 and lose anything else, Chinese included. The
+  // server takes the text handed over unasked, so hand it over.
+  if (utf8 && !announced) {
+    RFB.messages.extendedClipboardProvide(offers._sock, [1], [text])
+    return press()
+  }
   if (!announced) return c.clipboardPasteFrom(text), press()
   let done = false
   const once = () => {
