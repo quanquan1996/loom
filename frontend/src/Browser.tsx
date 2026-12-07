@@ -38,6 +38,48 @@ const STUN = ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478", "
 /** A device's screen connection: straight to it, or relayed through loom. */
 type DeviceLink = { chan: WebSocket | RTCDataChannel; ws: WebSocket; pc?: RTCPeerConnection; via: "direct" | "relay" }
 
+/**
+ * Pasting into the far side: its clipboard first, then the paste key. With
+ * the extended clipboard (UTF-8, what macVNC speaks) noVNC only announces the
+ * text and sends it once the server asks, a round trip later, so the key
+ * waits for that hand-over; a server without it gets the text at once.
+ */
+let afterProvide: (() => void) | null = null
+const provide = RFB.messages.extendedClipboardProvide
+RFB.messages.extendedClipboardProvide = function (...args: Parameters<typeof provide>) {
+  provide.apply(RFB.messages, args)
+  const then = afterProvide
+  afterProvide = null
+  then?.()
+}
+function pasteInto(c: RFB, text: string) {
+  const press = () => {
+    // The modifier the user holds has gone over already.
+    c.sendKey(0x76, "KeyV", true)
+    c.sendKey(0x76, "KeyV", false)
+  }
+  if (!text) return press()
+  // noVNC 1.7.0's own record of what the server offers: text, and "notify".
+  const offers = c as unknown as {
+    _clipboardServerCapabilitiesFormats?: Record<number, unknown>
+    _clipboardServerCapabilitiesActions?: Record<number, unknown>
+  }
+  const announced = !!(
+    offers._clipboardServerCapabilitiesFormats?.[1] && offers._clipboardServerCapabilitiesActions?.[0x08000000]
+  )
+  if (!announced) return c.clipboardPasteFrom(text), press()
+  let done = false
+  const once = () => {
+    if (done) return
+    done = true
+    press()
+  }
+  afterProvide = once
+  c.clipboardPasteFrom(text)
+  // A server that never asks still gets the key.
+  setTimeout(once, 1000)
+}
+
 function within<T>(ms: number, p: Promise<T>): Promise<T> {
   return Promise.race([p, new Promise<T>((_, no) => setTimeout(() => no(new Error("timed out")), ms))])
 }
@@ -82,16 +124,17 @@ async function openDevice(url: string, fallback = true): Promise<DeviceLink | nu
     })
     await pc.setLocalDescription(await pc.createOffer())
     // Gathering ends when every STUN server answered, or gave up on; a slow
-    // or blocked one shouldn't hold the screen back. Once one has told us
-    // our public address, the rest get a moment more.
+    // or blocked one shouldn't hold the screen back for more than the cap.
+    // Not done at the first public address: a network that leaves by
+    // different routes for different destinations (an office sending China
+    // one way and the rest of the world another) has a public address per
+    // route, and the one the device can answer may come second, a second
+    // later. Without it the attempt can't succeed.
     await within(
       1500,
       new Promise<void>((ok) => {
         if (pc.iceGatheringState === "complete") ok()
         pc.addEventListener("icegatheringstatechange", () => pc.iceGatheringState === "complete" && ok())
-        pc.addEventListener("icecandidate", (e) => {
-          if (e.candidate?.type === "srflx") setTimeout(ok, 300)
-        })
       }),
     ).catch(() => {})
     const answer = new Promise<string>((ok, no) =>
@@ -102,7 +145,7 @@ async function openDevice(url: string, fallback = true): Promise<DeviceLink | nu
     // A first try gives up soon, the screen relayed meanwhile; a retry, while
     // the relay already shows it, waits longer: guessed ports (rtc.go) take a
     // few seconds of checks to find the one that answers.
-    await within(fallback ? 5000 : 12_000, opened)
+    await within(fallback ? 8000 : 12_000, opened)
     return { chan: dc, ws, pc, via: "direct" }
   } catch {
     pc.close()
@@ -205,6 +248,38 @@ export function Browser({
     el.addEventListener("pointerdown", touch, true)
     el.addEventListener("keydown", touch, true)
 
+    // Cmd/Ctrl+V on the screen pastes this computer's clipboard there. Kept
+    // from noVNC, which would cancel it, so the browser fires its paste event
+    // and hands over the text without a permission prompt; a browser that
+    // doesn't (a canvas isn't editable) is asked for it instead.
+    let pasting: number | undefined
+    const pasteKey = (e: KeyboardEvent) => {
+      if (e.code !== "KeyV" || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || !rfb.current) return
+      e.stopPropagation()
+      clearTimeout(pasting)
+      pasting = window.setTimeout(() => {
+        pasting = undefined
+        const c = rfb.current
+        if (!c) return
+        const read = navigator.clipboard?.readText?.()
+        if (!read) return pasteInto(c, "")
+        read.then(
+          (t) => rfb.current === c && pasteInto(c, t),
+          () => rfb.current === c && pasteInto(c, ""),
+        )
+      }, 150)
+    }
+    const onPaste = (e: ClipboardEvent) => {
+      if (pasting === undefined) return
+      clearTimeout(pasting)
+      pasting = undefined
+      e.preventDefault()
+      const c = rfb.current
+      if (c) pasteInto(c, e.clipboardData?.getData("text/plain") ?? "")
+    }
+    el.addEventListener("keydown", pasteKey, true)
+    document.addEventListener("paste", onPaste, true)
+
     const drop = (l: DeviceLink | null) => {
       l?.ws.close()
       l?.pc?.close()
@@ -220,6 +295,12 @@ export function Browser({
       r = c
       c.background = "transparent"
       c.showDotCursor = true
+      // Copied over there: onto this clipboard too. Refused (the page not in
+      // front, no permission) costs nothing.
+      c.addEventListener("clipboard", (e) => {
+        if (rfb.current !== c || !document.hasFocus()) return
+        navigator.clipboard?.writeText((e as CustomEvent<{ text: string }>).detail.text).catch(() => {})
+      })
       const hidden = behind && old ? (el.lastElementChild as HTMLElement | null) : null
       if (hidden) Object.assign(hidden.style, { position: "absolute", inset: "0", visibility: "hidden" })
       // A replaced connection's goodbye arrives after its successor started.
@@ -351,6 +432,9 @@ export function Browser({
       unsubscribe()
       el.removeEventListener("pointerdown", touch, true)
       el.removeEventListener("keydown", touch, true)
+      el.removeEventListener("keydown", pasteKey, true)
+      document.removeEventListener("paste", onPaste, true)
+      clearTimeout(pasting)
       rfb.current = null
       r?.disconnect()
       drop(link)
