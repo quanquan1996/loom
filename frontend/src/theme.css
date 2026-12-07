@@ -2409,3 +2409,94 @@ body.sidebar-resizing iframe {
   color: var(--bg);
   border-color: var(--fg);
 }
+
+/* Settings → P2P tunnels (Tunnels.tsx). */
+.tunnels {
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-row.tunnel {
+  gap: 10px;
+}
+
+.settings-row.tunnel .settings-text {
+  flex: 1 1 auto;
+}
+
+.tunnel-state.connected {
+  color: var(--green, var(--fg));
+}
+
+.tunnel-state.failed {
+  color: var(--red);
+}
+
+.tunnel-new {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.tunnel-new svg {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+.tunnel-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 0;
+}
+
+.tunnel-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--fg-dim);
+  font-size: 0.8125rem;
+}
+
+.tunnel-form input,
+.tunnel-form select {
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.9375rem;
+}
+
+.tunnel-pair {
+  display: flex;
+  gap: 8px;
+}
+
+.tunnel-pair select {
+  flex: 1 1 auto;
+}
+
+.tunnel-pair input {
+  flex: 0 0 5.5em;
+}
+
+.tunnel-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.settings-action.primary {
+  background: var(--blue);
+  color: var(--bg);
+}
+
+.settings-action:disabled {
+  opacity: 0.4;
+  cursor: default;
+}

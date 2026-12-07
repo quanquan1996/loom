@@ -10,6 +10,7 @@ import { BackendIcon } from "./BackendIcon"
 import { BossPage, BossRow } from "./Boss"
 import { lastActive } from "./useLobby"
 import { SignInPage } from "./SignIn"
+import { TunnelsPage } from "./Tunnels"
 import { authHeaders } from "./api"
 
 /**
@@ -42,7 +43,7 @@ export function SettingsDialog({
   onDelete: (id: string) => void
 }) {
   // A page opened from a row, in place of the list, with a way back.
-  const [page, setPage] = useState<"boss" | "archived" | "incognito" | "signin" | null>(null)
+  const [page, setPage] = useState<"boss" | "archived" | "incognito" | "signin" | "tunnels" | null>(null)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && (page ? setPage(null) : onClose())
     document.addEventListener("keydown", onKey)
@@ -62,7 +63,9 @@ export function SettingsDialog({
                   ? "Archived"
                   : page === "signin"
                     ? "Sign-in"
-                    : "Incognito"}
+                    : page === "tunnels"
+                      ? "P2P tunnels"
+                      : "Incognito"}
             </button>
           ) : (
             <span>Settings</span>
@@ -79,6 +82,10 @@ export function SettingsDialog({
         ) : page === "archived" ? (
           <div className="settings-body">
             <Archived sessions={archived} projects={projects} onOpen={onOpen} onUnarchive={onUnarchive} />
+          </div>
+        ) : page === "tunnels" ? (
+          <div className="settings-body">
+            <TunnelsPage />
           </div>
         ) : page === "signin" ? (
           <div className="settings-body">
@@ -106,6 +113,12 @@ export function SettingsDialog({
             <Agents />
 
             <P2pRow />
+
+            <PageRow
+              label="P2P tunnels"
+              hint="A port on one device reaching another's, directly. On for an hour at a time."
+              onOpen={() => setPage("tunnels")}
+            />
 
             <MeetingRows />
 

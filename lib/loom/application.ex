@@ -56,6 +56,8 @@ defmodule Loom.Application do
       Loom.Cron,
       # The user's own machines that agents can run commands on.
       Loom.Nodes,
+      # Saved P2P tunnels between two of those machines, switched from Settings.
+      Loom.Tunnels,
       # Notifications on the user's devices when a turn ends.
       Loom.Push,
       # The bell: what the agents want the user to see, by priority. After the

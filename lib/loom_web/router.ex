@@ -120,6 +120,10 @@ defmodule LoomWeb.Router do
     put "/backends", BackendsController, :update
     get "/p2p", P2PController, :show
     put "/p2p", P2PController, :update
+    get "/tunnels", TunnelController, :index
+    post "/tunnels", TunnelController, :create
+    delete "/tunnels/:id", TunnelController, :delete
+    put "/tunnels/:id/switch", TunnelController, :switch
 
     get "/layout", LayoutController, :show
     put "/layout", LayoutController, :update
