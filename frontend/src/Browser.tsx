@@ -145,7 +145,7 @@ async function openDevice(url: string, fallback = true): Promise<DeviceLink | nu
     // A first try gives up soon, the screen relayed meanwhile; a retry, while
     // the relay already shows it, waits longer: guessed ports (rtc.go) take a
     // few seconds of checks to find the one that answers.
-    await within(fallback ? 8000 : 12_000, opened)
+    await within(fallback ? 5000 : 12_000, opened)
     return { chan: dc, ws, pc, via: "direct" }
   } catch {
     pc.close()
