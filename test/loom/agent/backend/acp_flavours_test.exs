@@ -18,7 +18,14 @@ defmodule Loom.Agent.Backend.AcpFlavoursTest do
 
   test "CodeBuddy: the model and the instructions are named when it is spawned" do
     assert CodeBuddy.spawn_args(handle(CodeBuddy, %{model: "glm-5.3"})) ==
-             ["--acp", "-y", "--model", "glm-5.3", "--append-system-prompt", "be good"]
+             [
+               "--acp",
+               "-y",
+               "--model",
+               "glm-5.3",
+               "--append-system-prompt",
+               Loom.Agent.Backend.Acp.with_home("be good")
+             ]
 
     assert CodeBuddy.spawn_args(handle(CodeBuddy, %{instructions: nil})) == ["--acp", "-y"]
     assert CodeBuddy.session_params(handle(CodeBuddy, %{})) == %{cwd: "/tmp", mcpServers: []}
