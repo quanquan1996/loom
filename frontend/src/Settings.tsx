@@ -1,11 +1,11 @@
-import { ArchiveRestore, ChevronLeft, ChevronRight, Moon, Sun, Trash2, X } from "lucide-react"
+import { ArchiveRestore, ChevronLeft, ChevronRight, Moon, RefreshCw, Sun, Trash2, X } from "lucide-react"
 import { saveP2p, useP2p } from "./p2p"
 import { useEffect, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import type { AgentBackend, AgentInfo, Project } from "./api"
 import type { Appearance, Settings } from "./settings"
 import { Slider } from "./Slider"
-import { BACKENDS, saveBackends, useBackends } from "./backends"
+import { BACKENDS, cachedUsage, fetchUsage, saveBackends, useBackends, type Usage } from "./backends"
 import { BackendIcon } from "./BackendIcon"
 import { BossPage, BossRow } from "./Boss"
 import { lastActive } from "./useLobby"
@@ -253,6 +253,8 @@ function Agents() {
   }
   // Folded by default: set once, rarely touched.
   const [open, setOpen] = useState(false)
+  // The one row whose usage is shown.
+  const [shown, setShown] = useState<AgentBackend | null>(null)
   const defLabel = BACKENDS.find((b) => b.id === def)?.label ?? def
   return (
     <div className="settings-row agents">
@@ -272,12 +274,20 @@ function Agents() {
         {BACKENDS.map((b) => {
           const on = enabled.includes(b.id)
           return (
-            <div key={b.id} className={"agent-row" + (on ? "" : " off")}>
-              <BackendIcon backend={b.id} />
-              <span className="agent-name">
-                {b.label}
-                {!installed.includes(b.id) && <small> · not installed</small>}
-              </span>
+            <div key={b.id} className="agent-item">
+            <div className={"agent-row" + (on ? "" : " off")}>
+              <button
+                className={"agent-open" + (shown === b.id ? " open" : "")}
+                onClick={() => setShown(shown === b.id ? null : b.id)}
+                aria-expanded={shown === b.id}
+              >
+                <BackendIcon backend={b.id} />
+                <span className="agent-name">
+                  {b.label}
+                  {!installed.includes(b.id) && <small> · not installed</small>}
+                </span>
+                <ChevronRight className="agent-fold" />
+              </button>
               {on &&
                 (b.id === def ? (
                   <span className="agent-default on">Default</span>
@@ -295,12 +305,90 @@ function Agents() {
                 onClick={() => toggle(b.id)}
               />
             </div>
+            {shown === b.id && <AgentUsage id={b.id} />}
+            </div>
           )
         })}
       </div>
       )}
     </div>
   )
+}
+
+/**
+ * What an agent CLI's plan has left, asked of the CLI when the row opens and
+ * again on Refresh. The last answer shows meanwhile.
+ */
+function AgentUsage({ id }: { id: AgentBackend }) {
+  const [usage, setUsage] = useState<Usage | null>(() => cachedUsage(id))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const load = () => {
+    setBusy(true)
+    setError(null)
+    fetchUsage(id)
+      .then(setUsage, (e: Error) => setError(e.message))
+      .finally(() => setBusy(false))
+  }
+  useEffect(load, [id])
+  return (
+    <div className="agent-usage">
+      {usage?.plan && <div className="usage-plan">{usage.plan}</div>}
+      {usage?.meters.map((m, i) => (
+        <div key={i} className="usage-meter">
+          <div className="usage-line">
+            <span>{m.group ? `${m.group} · ${m.label}` : m.label}</span>
+            <span>
+              {m.limit != null && m.used != null
+                ? `${fmtNum(m.used)} / ${fmtNum(m.limit)} used`
+                : `${Math.round(m.remaining * 100)}% left`}
+            </span>
+          </div>
+          <div className="usage-bar">
+            <i style={{ width: `${Math.max(0, Math.min(1, m.remaining)) * 100}%` }} />
+          </div>
+          {m.resets_at && <div className="usage-reset">Resets {fmtReset(m.resets_at)}</div>}
+        </div>
+      ))}
+      {usage?.note && <div className="usage-note">{usage.note}</div>}
+      {error && <div className="usage-note usage-error">Couldn't read usage: {error}</div>}
+      <div className="usage-foot">
+        <span>{busy ? "Checking…" : usage ? `Updated ${fmtAgo(usage.at)}` : ""}</span>
+        <button className="usage-refresh" onClick={load} disabled={busy} aria-label="Refresh usage">
+          <RefreshCw className={busy ? "spin" : ""} />
+          Refresh
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function fmtNum(n: number) {
+  return n.toLocaleString(undefined, { maximumFractionDigits: n < 100 ? 2 : 0 })
+}
+
+/** "in 4 h 12 min · Dec 8, 10:48" — a date alone stays a date. */
+function fmtReset(when: string) {
+  const t = new Date(/^\d{4}-\d{2}-\d{2}$/.test(when) ? when + "T00:00:00" : when)
+  if (isNaN(t.getTime())) return when
+  const mins = Math.round((t.getTime() - Date.now()) / 60000)
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(when)
+    ? t.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
+    : t.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
+  if (mins <= 0) return date
+  const d = Math.floor(mins / 1440)
+  const h = Math.floor((mins % 1440) / 60)
+  const m = mins % 60
+  const rel = d ? `${d} d ${h} h` : h ? `${h} h ${m} min` : `${m} min`
+  return `in ${rel} · ${date}`
+}
+
+function fmtAgo(at: number) {
+  const s = Math.round((Date.now() - at) / 1000)
+  if (s < 60) return "just now"
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`
+  return new Date(at).toLocaleDateString()
 }
 
 function PageRow({ label, hint, onOpen }: { label: string; hint: string; onOpen: () => void }) {

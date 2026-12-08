@@ -12,4 +12,15 @@ defmodule LoomWeb.BackendsController do
       {:error, :invalid} -> conn |> put_status(422) |> json(%{error: "invalid"})
     end
   end
+
+  # GET /api/backends/:kind/usage — asks the CLI now (a few seconds).
+  def usage(conn, %{"kind" => name}) do
+    with {:ok, kind} <- Loom.Agent.Backend.parse(name),
+         {:ok, usage} <- Loom.Backends.Usage.fetch(kind) do
+      json(conn, Map.put(usage, :at, System.system_time(:millisecond)))
+    else
+      :error -> conn |> put_status(404) |> json(%{error: "unknown agent"})
+      {:error, reason} -> conn |> put_status(502) |> json(%{error: reason})
+    end
+  end
 end

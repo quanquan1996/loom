@@ -1259,6 +1259,141 @@ pre.code,
   height: 1.1rem;
 }
 
+.agent-open {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.agent-open > svg:first-child {
+  flex: 0 0 auto;
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.agent-open .agent-name {
+  flex: 0 1 auto;
+}
+
+.agent-fold {
+  flex: 0 0 auto;
+  width: 0.9rem;
+  height: 0.9rem;
+  margin-right: auto;
+  color: var(--fg-dim);
+  transition: transform 0.15s;
+}
+
+.agent-open.open .agent-fold {
+  transform: rotate(90deg);
+}
+
+.agent-usage {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 2px 0 10px calc(1.1rem + 10px);
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--fg) 5%, transparent);
+  font-size: 0.8125rem;
+}
+
+.usage-plan {
+  font-weight: 600;
+}
+
+.usage-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.usage-line span:last-child {
+  color: var(--fg-dim);
+  white-space: nowrap;
+}
+
+.usage-bar {
+  height: 5px;
+  margin-top: 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fg) 10%, transparent);
+  overflow: hidden;
+}
+
+.usage-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--fg);
+}
+
+.usage-reset,
+.usage-note,
+.usage-foot {
+  color: var(--fg-dim);
+}
+
+.usage-reset {
+  margin-top: 4px;
+  font-size: 0.75rem;
+}
+
+.usage-error {
+  color: #d9534f;
+}
+
+.usage-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.75rem;
+}
+
+.usage-refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.usage-refresh:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.usage-refresh svg {
+  width: 0.85rem;
+  height: 0.85rem;
+}
+
+.usage-refresh svg.spin {
+  animation: usage-spin 0.9s linear infinite;
+}
+
+@keyframes usage-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.agent-row.off .agent-open > svg:first-child,
 .agent-row.off > svg,
 .agent-row.off .agent-name {
   opacity: 0.5;

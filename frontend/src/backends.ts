@@ -82,3 +82,41 @@ export function useOffered(keep?: string): { id: AgentBackend; label: string }[]
   const { enabled } = useBackends()
   return BACKENDS.filter((b) => enabled.includes(b.id) || b.id === keep)
 }
+
+/** One plan limit: what is left (0..1) and when it fills up again. */
+export type UsageMeter = {
+  group: string | null
+  label: string
+  remaining: number
+  resets_at: string | null
+  used?: number
+  limit?: number
+}
+
+/** A CLI's answer to "how much is left": `GET /api/backends/:kind/usage`. */
+export type Usage = { meters: UsageMeter[]; plan: string | null; note: string | null; at: number }
+
+const USAGE_KEY = "loom_backend_usage"
+
+/** The last answer per CLI, kept so a reopened row shows something at once. */
+export function cachedUsage(id: AgentBackend): Usage | null {
+  try {
+    return JSON.parse(localStorage.getItem(USAGE_KEY) ?? "{}")[id] ?? null
+  } catch {
+    return null
+  }
+}
+
+/** Ask the CLI now (a few seconds); throws the server's reason on failure. */
+export async function fetchUsage(id: AgentBackend): Promise<Usage> {
+  const res = await fetch(`/api/backends/${id}/usage`, { headers: authHeaders() })
+  const body = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`)
+  try {
+    const all = JSON.parse(localStorage.getItem(USAGE_KEY) ?? "{}")
+    localStorage.setItem(USAGE_KEY, JSON.stringify({ ...all, [id]: body }))
+  } catch {
+    // Storage full or unreadable: the answer is still shown.
+  }
+  return body
+}
