@@ -444,6 +444,29 @@ export async function listAgents(): Promise<AgentInfo[]> {
   return data.sessions
 }
 
+// What the lobby's join left out (see `Loom.Agent.Window`): older Recents
+// (`before`), a project's, the archived, or some by id. `more` and `before`
+// say whether and from where Recents goes on.
+export type AgentPage = { sessions: AgentInfo[]; more: boolean; before: number | null }
+
+export async function moreAgents(
+  query: { before: number } | { project: string } | { archived: true } | { ids: string[] },
+): Promise<AgentPage> {
+  const params = new URLSearchParams(
+    "ids" in query
+      ? { ids: query.ids.join(",") }
+      : "before" in query
+        ? { before: String(query.before) }
+        : "project" in query
+          ? { project: query.project }
+          : { archived: "1" },
+  )
+  const res = await fetch(`/api/agents/more?${params}`, { headers: authHeaders() })
+  if (res.status === 401) throw unauthorized()
+  if (!res.ok) throw new Error(`moreAgents failed: ${res.status}`)
+  return res.json()
+}
+
 // `backend` is required and permanent: the conversation lives in that engine's
 // own store, so there is nothing to migrate if it changes later. So is the
 // project: its workspace becomes the session's working directory.

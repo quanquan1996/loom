@@ -120,6 +120,9 @@ export function sidebarOrder(sessions: AgentInfo[], projects: Project[], toggled
 
 type Props = {
   sessions: AgentInfo[]
+  // How far Recents has been read (`useLobby`); its foot fetches more.
+  recents: { more: boolean; before: number | null }
+  onLoadOlder: () => void
   projects: Project[]
   // What is folded or unfolded against its default; see `isOpen`.
   toggled: Set<string>
@@ -181,6 +184,8 @@ type Props = {
 
 export function Sidebar({
   sessions,
+  recents,
+  onLoadOlder,
   projects,
   toggled,
   onToggle,
@@ -245,7 +250,11 @@ export function Sidebar({
     setNewMenu((m) => (m ? null : anchor))
   }
   const online = devices.filter((d) => d.online).length
-  const { groups, pinned, working, recent } = sidebarGroups(sessions, projects)
+  const { groups, pinned, working, recent: held } = sidebarGroups(sessions, projects)
+  // Not yet read down to: an older row held for another reason (a project's
+  // newest) waits for its page, or Recents would skip months.
+  const recent =
+    recents.more && recents.before !== null ? held.filter((s) => lastActive(s) >= recents.before!) : held
   const open = (key: string) => isOpen(toggled, key)
   // The row whose menu is open, and where its button is.
   const [menu, setMenu] = useState<{ id: string; anchor: DOMRect } | null>(null)
@@ -516,6 +525,7 @@ export function Sidebar({
           ) : (
             <div className="session-empty">{pinned.length ? "Nothing else yet." : "No sessions yet."}</div>
           ))}
+        {open(SESSIONS_SECTION) && recents.more && <LoadOlder key={recents.before} onVisible={onLoadOlder} />}
       </div>
 
       {menu && menuFor && (
@@ -711,4 +721,23 @@ export function when(ms: number): string {
   const hours = Math.floor(mins / 60)
   if (hours < 24) return `${hours}h`
   return `${Math.floor(hours / 24)}d`
+}
+
+/**
+ * Recents' foot while there is more: coming into view fetches the next page.
+ * Keyed by the cursor, so a page that leaves it still in view fetches again.
+ */
+function LoadOlder({ onVisible }: { onVisible: () => void }) {
+  const [el, setEl] = useState<HTMLDivElement | null>(null)
+  useEffect(() => {
+    if (!el) return
+    const seen = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && onVisible())
+    seen.observe(el)
+    return () => seen.disconnect()
+  }, [el, onVisible])
+  return (
+    <div ref={setEl} className="session-empty session-older">
+      Loading…
+    </div>
+  )
 }

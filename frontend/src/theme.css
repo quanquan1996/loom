@@ -144,14 +144,16 @@ samp,
 }
 
 .sidebar-head .icon-btn,
-.chat-header .icon-btn {
+.chat-header .icon-btn,
+.modal-head .icon-btn {
   background: transparent;
   color: var(--fg-dim);
   border-radius: 8px;
 }
 
 .sidebar-head .icon-btn:hover,
-.chat-header .icon-btn:hover {
+.chat-header .icon-btn:hover,
+.modal-head .icon-btn:hover {
   background: color-mix(in srgb, var(--fg) 7%, transparent);
   color: var(--fg);
 }

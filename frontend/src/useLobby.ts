@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { Channel } from "phoenix"
 import { getSocket } from "./socket"
 import type { AgentInfo, Device, Employee, Notice, PendingSignIn, Project, Todo } from "./api"
-import { stillCreating } from "./api"
+import { moreAgents, stillCreating } from "./api"
 
 export type Watching = { endpoint: string; session: string | null }
 
@@ -28,6 +28,15 @@ type Lobby = {
   // The user's to-dos, open first, pushed whole likewise.
   todos: Todo[]
   loaded: boolean
+  // Recents is read down to `before` (ms), and goes on if `more`; `loadOlder`
+  // fetches the next page. The join sends only a window (`Loom.Agent.Window`).
+  recents: { more: boolean; before: number | null }
+  loadOlder: () => void
+  // The rest on demand: a project's, the archived, or some by id. Resolves
+  // once they are in `sessions`; `ensure` to whether that one exists.
+  loadProject: (id: string) => Promise<void>
+  loadArchived: () => Promise<void>
+  ensure: (id: string) => Promise<boolean>
   // For the caller's own create/delete, so the sidebar does not wait for the
   // push. The push still arrives and is merged by `seq`.
   upsert: (session: AgentInfo) => void
@@ -65,6 +74,10 @@ export function useLobby(enabled: boolean, watching: Watching | null = null): Lo
     (n: Notice) => setNotices((list) => list.map((x) => (x.id === n.id ? n : x))),
     [],
   )
+  const [recents, setRecents] = useState<{ more: boolean; before: number | null }>({ more: false, before: null })
+  const recentsRef = useRef(recents)
+  recentsRef.current = recents
+  const loadingOlder = useRef(false)
   const joinedChannel = useRef<Channel | null>(null)
   const watchingRef = useRef(watching)
   watchingRef.current = watching
@@ -131,6 +144,49 @@ export function useLobby(enabled: boolean, watching: Watching | null = null): Lo
     })
   }, [])
 
+  // Fetched pages go in beside what is held, each by its `seq` like a push.
+  const merge = useCallback(
+    (list: AgentInfo[]) => {
+      for (const s of list) upsert(s)
+    },
+    [upsert],
+  )
+
+  const loadOlder = useCallback(() => {
+    const { more, before } = recentsRef.current
+    if (!more || before === null || loadingOlder.current) return
+    loadingOlder.current = true
+    moreAgents({ before })
+      .then((page) => {
+        merge(page.sessions)
+        setRecents({ more: page.more, before: page.before })
+      })
+      .catch(() => {})
+      .finally(() => {
+        loadingOlder.current = false
+      })
+  }, [merge])
+
+  const loadProject = useCallback(
+    (id: string) => moreAgents({ project: id }).then((p) => merge(p.sessions), () => {}),
+    [merge],
+  )
+  const loadArchived = useCallback(
+    () => moreAgents({ archived: true }).then((p) => merge(p.sessions), () => {}),
+    [merge],
+  )
+  const ensure = useCallback(
+    (id: string) =>
+      moreAgents({ ids: [id] }).then(
+        (p) => {
+          merge(p.sessions)
+          return p.sessions.length > 0
+        },
+        () => false,
+      ),
+    [merge],
+  )
+
   useEffect(() => {
     if (!enabled) return
 
@@ -165,8 +221,12 @@ export function useLobby(enabled: boolean, watching: Watching | null = null): Lo
           notices,
           todos,
           auth_pending,
+          more,
+          before,
         }: {
           sessions: AgentInfo[]
+          more?: boolean
+          before?: number | null
           nodes: Device[]
           projects?: Project[]
           employees?: Employee[]
@@ -184,7 +244,31 @@ export function useLobby(enabled: boolean, watching: Watching | null = null): Lo
         // A chat only just opened here and not yet on the server stays.
         const fresh = new Map(sessions.map((s) => [s.id, s]))
         for (const s of stillCreating()) if (!fresh.has(s.id)) fresh.set(s.id, s)
-        setById(fresh)
+        // On a rejoin, what was paged in beyond the window stays — after asking
+        // which of it still exists, as some may have gone while offline.
+        setById((held) => {
+          const extra = [...held.values()].filter((s) => !fresh.has(s.id))
+          if (extra.length) {
+            moreAgents({ ids: extra.map((s) => s.id) }).then(
+              (p) => {
+                const alive = new Set(p.sessions.map((s) => s.id))
+                for (const s of extra) if (!alive.has(s.id)) drop(s.id)
+                merge(p.sessions)
+              },
+              () => {},
+            )
+          }
+          const next = new Map(fresh)
+          for (const s of extra) next.set(s.id, s)
+          return next
+        })
+        // A first join starts Recents at its window; a rejoin keeps how far it
+        // was read.
+        setRecents((r) =>
+          r.before === null || !(more ?? false)
+            ? { more: more ?? false, before: before ?? null }
+            : r,
+        )
         setDevices(new Map((nodes ?? []).map((d) => [d.id, d])))
         setProjects(new Map((projects ?? []).map((p) => [p.id, p])))
         setEmployees(new Map((employees ?? []).map((e) => [e.id, e])))
@@ -202,7 +286,7 @@ export function useLobby(enabled: boolean, watching: Watching | null = null): Lo
       if (joined) channel.leave()
       else leaveWhenJoined = true
     }
-  }, [enabled, upsert, drop, upsertDevice, dropDevice, upsertProject, dropProject, upsertEmployee, dropEmployee])
+  }, [enabled, upsert, drop, merge, upsertDevice, dropDevice, upsertProject, dropProject, upsertEmployee, dropEmployee])
 
   const endpoint = watching?.endpoint
   const session = watching?.session
@@ -242,6 +326,11 @@ export function useLobby(enabled: boolean, watching: Watching | null = null): Lo
     upsertProject,
     dropProject,
     loaded,
+    recents,
+    loadOlder,
+    loadProject,
+    loadArchived,
+    ensure,
     upsert,
     drop,
   }

@@ -155,6 +155,11 @@ function App() {
     todos,
     authPending,
     loaded,
+    recents,
+    loadOlder,
+    loadProject,
+    loadArchived,
+    ensure,
     upsert,
     drop,
   } = useLobby(
@@ -328,14 +333,32 @@ function App() {
 
   // Open the first session once the list arrives, and move off a session that
   // disappears — deleted here or on another device.
+  // The lobby holds only a window of them (`Loom.Agent.Window`), so one not
+  // held — opened from a task, a notice, a search, a link — is asked for
+  // before it counts as gone.
+  const asked = useRef(new Map<string, boolean | "asking">())
   useEffect(() => {
     if (!loaded) return
+    if (activeId && !everything.some((s) => s.id === activeId)) {
+      const known = asked.current.get(activeId)
+      if (known === undefined) {
+        asked.current.set(activeId, "asking")
+        void ensure(activeId).then((found) => {
+          asked.current.set(activeId, found)
+          // Found: it is in the list now, and this runs again.
+          if (!found) setActiveId((current) => (current === activeId ? (sessions[0]?.id ?? null) : current))
+        })
+        return
+      }
+      if (known === "asking") return
+      // Found before and gone since: deleted.
+    }
     setActiveId((current) =>
       current && everything.some((s) => s.id === current)
         ? current
         : (sessions[0]?.id ?? null),
     )
-  }, [loaded, everything, sessions])
+  }, [loaded, everything, sessions, activeId, ensure])
 
   // What the sidebar has folded or unfolded against its defaults (see
   // `isOpen`). Remembered, like the sidebar.
@@ -494,14 +517,20 @@ function App() {
   const focusNotice = focusId ? notices.find((n) => n.id === focusId) : undefined
   const openNotice = (n: Notice) => {
     if (n.status === "open" && n.needs === "read") readNotice(n.id).then(upsertNotice, () => {})
-    if (n.chat && everything.some((s) => s.id === n.chat)) {
-      select(n.chat)
-      setFocusId(null)
-    } else if (n.session) {
-      select(n.session)
-      setFocusId(n.id)
-    }
     setBellOpen(false)
+    // Its chat may exist without being held yet (`Loom.Agent.Window`).
+    const chat = n.chat
+    void (chat && !everything.some((s) => s.id === chat) ? ensure(chat) : Promise.resolve(!!chat)).then(
+      (hasChat) => {
+        if (chat && hasChat) {
+          select(chat)
+          setFocusId(null)
+        } else if (n.session) {
+          select(n.session)
+          setFocusId(n.id)
+        }
+      },
+    )
   }
 
   // A notification tapped while the app is already open: the worker names the
@@ -762,6 +791,16 @@ function App() {
   // The phone's switcher (Switcher.tsx).
   const [switching, setSwitching] = useState(false)
 
+  // A project's page and the archive list all of theirs, not just the window
+  // the lobby sent (`Loom.Agent.Window`).
+  const pageProject = view === "project" ? projectPage : null
+  useEffect(() => {
+    if (loaded && pageProject) void loadProject(pageProject)
+  }, [loaded, pageProject, loadProject])
+  useEffect(() => {
+    if (loaded && settingsOpen) void loadArchived()
+  }, [loaded, settingsOpen, loadArchived])
+
   if (!authed) return <Login onSuccess={() => setAuthed(true)} />
   if (!loaded) return <div className="loading">connecting…</div>
 
@@ -788,6 +827,8 @@ function App() {
   const sidebar = (
     <Sidebar
       sessions={sessions}
+      recents={recents}
+      onLoadOlder={loadOlder}
       projects={projects}
       toggled={toggled}
       onToggle={toggle}

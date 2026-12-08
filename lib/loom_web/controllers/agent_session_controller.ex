@@ -8,6 +8,18 @@ defmodule LoomWeb.AgentSessionController do
     json(conn, %{sessions: Enum.map(Agent.list_sessions(), &view/1)})
   end
 
+  # GET /api/agents/more — the summaries the lobby's join left out, one page
+  # at a time: `before=<ms>` (older Recents), `project=<id>`, `archived=1` or
+  # `ids=a,b`. Shaped like the lobby's; see `Loom.Agent.Window.page/2`.
+  def more(conn, params) do
+    page =
+      Agent.list_sessions()
+      |> Enum.reject(&match?(%{kind: "app:" <> _}, &1))
+      |> Agent.Window.page(params)
+
+    json(conn, page)
+  end
+
   # POST /api/agents — start a session.
   #
   # `backend` is required: `claude_code` or `codex`. There is no default,
@@ -77,7 +89,8 @@ defmodule LoomWeb.AgentSessionController do
     conn
     |> put_status(:unprocessable_entity)
     |> json(%{
-      error: "`backend` must be \"claude_code\", \"codex\", \"kiro\", \"agy\", \"codebuddy\" or \"grok\"",
+      error:
+        "`backend` must be \"claude_code\", \"codex\", \"kiro\", \"agy\", \"codebuddy\" or \"grok\"",
       given: given
     })
   end
@@ -158,8 +171,14 @@ defmodule LoomWeb.AgentSessionController do
     []
     |> maybe_put(:title, params["title"])
     |> maybe_put(:project, params["project_id"])
-    |> maybe_put(:kind, if(params["incognito"] == true and params["project_id"] == nil, do: "incognito"))
-    |> maybe_put(:model, if(is_binary(params["model"]) and params["model"] != "", do: params["model"]))
+    |> maybe_put(
+      :kind,
+      if(params["incognito"] == true and params["project_id"] == nil, do: "incognito")
+    )
+    |> maybe_put(
+      :model,
+      if(is_binary(params["model"]) and params["model"] != "", do: params["model"])
+    )
     # Someone is about to type in it: the engine starts now, not on the
     # first message (`Backend.warm/2`).
     |> maybe_put(:warm, true)

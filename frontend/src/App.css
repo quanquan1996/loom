@@ -1454,6 +1454,14 @@
     app-region: drag;
   }
 
+  /* Dialogs, menus and sheets are portaled to <body>, after #root: listed later,
+     they cut their box out of the header's drag region, or the window eats the
+     clicks on whatever of them lies over the title bar (a dialog's close X). */
+  body > :not(#root) {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
+
   .sidebar-head button,
   .chat-header button,
   .chat-header input,

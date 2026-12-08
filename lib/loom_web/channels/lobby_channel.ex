@@ -3,10 +3,11 @@ defmodule LoomWeb.LobbyChannel do
   The session list, pushed instead of polled. The topic is `agents`.
 
   Server → client:
-    - join reply : `%{sessions: [summary], nodes: [device], projects: [project],
+    - join reply : `%{sessions: [summary], more: bool, before: ms, nodes: [device], projects: [project],
                      employees: [employee], notices: [notice],
                      todos: [todo], auth_pending: [sign-in]}`,
-                   all whole lists
+                   all whole lists but `sessions`, which is the window of
+                   `Loom.Agent.Window.initial/1`
     - "session"  : one summary, whenever that session's header changes
     - "removed"  : `%{id: _}`, when a session is stopped or deleted
     - "node"     : one device (`Loom.Nodes`), when it is added, renamed, or
@@ -42,12 +43,18 @@ defmodule LoomWeb.LobbyChannel do
 
   @impl true
   def join("agents", _params, socket) do
+    window = Agent.list_sessions() |> Enum.reject(&app_session?/1) |> Agent.Window.initial()
+
     # Already subscribed to "agents" by `Phoenix.Channel.Server` — the session
     # broadcasts on exactly this topic, so no extra subscribe (it would deliver
     # everything twice; see `LoomWeb.AgentChannel`).
     {:ok,
      %{
-       sessions: Enum.reject(Agent.list_sessions(), &app_session?/1),
+       # Not all of them: see `Loom.Agent.Window`. `more` says Recents goes
+       # on, through `GET /api/agents/more`.
+       sessions: window.sessions,
+       more: window.more,
+       before: window.before,
        nodes: Loom.Nodes.list(),
        projects: Enum.map(Loom.Projects.list(), &Loom.Projects.view/1),
        employees: Loom.Employees.list(),
@@ -119,6 +126,7 @@ defmodule LoomWeb.LobbyChannel do
     push(socket, "project_removed", %{id: id})
     {:noreply, socket}
   end
+
   # An app's sessions (`Loom.Apps`) are its own to list: hundreds of them, and
   # none the sidebar shows.
   defp app_session?(%{kind: "app:" <> _}), do: true
