@@ -644,7 +644,7 @@ export const EFFORTS: Record<AgentBackend, string[]> = {
  * id, typed): Bedrock's for Claude Code — `opus` and `fable` are Claude
  * Code's aliases for the newest of each, so they move on as it updates
  * (its `sonnet`/`haiku` still mean 4.5 on Bedrock, hence the full ids) — Bedrock Mantle's for Codex (`~/.codex/config.toml`), and what
- * `kiro-cli chat --list-models` and `agy models` list. The server takes any id; this is only
+ * `kiro-cli chat --list-models` and `agy models` list (agy 1.5.26, 2026-12-08). The server takes any id; this is only
  * the menu.
  */
 export const MODELS: Record<AgentBackend, string[]> = {
@@ -669,9 +669,8 @@ export const MODELS: Record<AgentBackend, string[]> = {
   agy: [
     "gemini-4-neon-high",
     "gemini-4-neon-medium",
-    "gemini-4-argon-high",
+    "gemini-4-carbon-high",
     "gemini-4-hydrogen-high",
-    "gemini-3.8-flash-medium",
     "claude-opus-5-5-high",
     "claude-sonnet-5-5-high",
   ],
