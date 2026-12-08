@@ -343,6 +343,116 @@ defmodule LoomWeb.AppControllerTest do
     end
   end
 
+  describe "the app's own notifications" do
+    test "are booked ahead, replacing what was booked, soonest first", %{conn: conn} do
+      now = System.system_time(:millisecond)
+
+      pushes = [
+        %{key: "d2", at: now + 2 * 86_400_000, body: "明天"},
+        %{key: "d1", at: now + 86_400_000, title: "词汇宝", body: "今天 32 个复习", path: "#study"}
+      ]
+
+      assert %{
+               "scheduled" => [
+                 %{"key" => "d1", "title" => "词汇宝"},
+                 %{"key" => "d2", "title" => "Vocab"}
+               ]
+             } =
+               conn
+               |> put("/api/apps/vocab/push/scheduled", %{pushes: pushes})
+               |> json_response(200)
+
+      assert %{"key" => key, "scheduled" => [_, _]} =
+               conn |> get("/api/apps/vocab/push") |> json_response(200)
+
+      assert is_binary(key)
+
+      assert %{"scheduled" => [%{"key" => "d2"}]} =
+               conn
+               |> put("/api/apps/vocab/push/scheduled", %{pushes: [hd(pushes)]})
+               |> json_response(200)
+
+      for bad <- [
+            [%{key: "x", at: now + 90 * 86_400_000, body: "too far"}],
+            [%{key: "", at: now, body: "no key"}],
+            [%{key: "x", at: "soon", body: "not a time"}],
+            "not a list"
+          ] do
+        assert conn |> put("/api/apps/vocab/push/scheduled", %{pushes: bad}) |> json_response(422)
+      end
+
+      assert [%{key: "d2"}] = Apps.scheduled_pushes(%{id: "vocab"})
+    end
+
+    test "are sent when due, once; one long missed is dropped", %{app: app} do
+      test = self()
+      name = :"apps_#{System.unique_integer([:positive])}"
+      path = Path.join(System.tmp_dir!(), "#{name}.json")
+      on_exit(fn -> File.rm(path) end)
+
+      pid =
+        start_supervised!(
+          {Apps, name: name, path: path, schedule: false, push: &send(test, {:pushed, &1, &2})},
+          id: name
+        )
+
+      {:ok, _} = Apps.put("vocab", app.dir, app.project_id, name)
+      now = System.system_time(:millisecond)
+
+      {:ok, _} =
+        Apps.schedule_push(
+          app,
+          [
+            %{"key" => "due", "at" => now - 1_000, "body" => "该学了", "path" => "#study"},
+            %{"key" => "later", "at" => now + 3_600_000, "body" => "later"}
+          ],
+          name
+        )
+
+      send(pid, :tick)
+
+      assert_receive {:pushed, "vocab",
+                      %{"tag" => "due", "body" => "该学了", "title" => "Vocab", "path" => "#study"}}
+
+      send(pid, :tick)
+      refute_receive {:pushed, _, _}, 100
+      assert [%{key: "later"}] = Apps.scheduled_pushes(app, name)
+
+      assert {[], [%{key: "old"}], []} =
+               Apps.due_pushes([%{key: "old", at: now - 3 * 3_600_000}], now)
+    end
+
+    test "a device subscribes for the app alone", %{conn: conn} do
+      sub = %{
+        endpoint: "https://push.example/app-#{System.unique_integer([:positive])}",
+        keys: %{p256dh: "BCVxsr7N_eNgVRqvHtD0zQ", auth: "BTBZMqHH6r4Tts7J_aSIgg"}
+      }
+
+      assert conn
+             |> post("/api/apps/vocab/push/subscriptions", %{
+               subscription: sub,
+               origin: "https://loom.example"
+             })
+             |> json_response(200)
+
+      assert Enum.any?(Loom.Push.list(), &(&1.endpoint == sub.endpoint and &1.app == "vocab"))
+
+      assert conn
+             |> delete("/api/apps/vocab/push/subscriptions", %{endpoint: sub.endpoint})
+             |> json_response(200)
+
+      refute Enum.any?(Loom.Push.list(), &(&1.endpoint == sub.endpoint))
+      assert conn |> post("/api/apps/vocab/push/subscriptions", %{}) |> json_response(422)
+    end
+
+    test "the service worker is served to anyone, as script", %{} do
+      conn = get(build_conn(), "/apps/vocab/_sw.js")
+      assert conn.status == 200
+      assert get_resp_header(conn, "content-type") |> hd() =~ "javascript"
+      assert conn.resp_body =~ "notificationclick"
+    end
+  end
+
   describe "the CLI's routes" do
     test "install, list and remove with the host's key", %{dir: dir} do
       cli = fn ->

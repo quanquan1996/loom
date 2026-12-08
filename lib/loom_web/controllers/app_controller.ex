@@ -19,6 +19,11 @@ defmodule LoomWeb.AppController do
       DELETE /api/apps/:id/sessions/:sid
       POST   /api/apps/:id/jobs/:name/run        a manifest job, now
       POST   /api/apps/:id/notify                `summary`, `priority`, … → the bell
+      GET    /api/apps/:id/push                  the key to subscribe with, and what is booked
+      POST   /api/apps/:id/push                  `title`, `body`, `path`, `tag` → the app's devices, now
+      PUT    /api/apps/:id/push/scheduled        `pushes`: every booked notification, replaced
+      POST   /api/apps/:id/push/subscriptions    `subscription`, `origin`, `test` → this device, for the app
+      DELETE /api/apps/:id/push/subscriptions    `endpoint`
       GET    /api/apps/:id/events                files written, turns ended (SSE)
 
   ## Streams
@@ -270,6 +275,54 @@ defmodule LoomWeb.AppController do
       end
     end)
   end
+
+  # ── The app's own notifications (`Loom.Push.notify_app/3`) ───────────────
+
+  def push_info(conn, %{"id" => id}) do
+    with_app(conn, id, fn app ->
+      json(conn, %{key: Loom.Push.public_key(), scheduled: Apps.scheduled_pushes(app)})
+    end)
+  end
+
+  def push(conn, %{"id" => id} = params) do
+    with_app(conn, id, fn app ->
+      case Apps.push(app, Map.take(params, ~w(title body path tag))) do
+        :ok -> json(conn, %{ok: true})
+        {:error, reason} -> error(conn, 422, reason)
+      end
+    end)
+  end
+
+  def schedule_push(conn, %{"id" => id} = params) do
+    with_app(conn, id, fn app ->
+      case Apps.schedule_push(app, params["pushes"]) do
+        {:ok, booked} -> json(conn, %{scheduled: booked})
+        {:error, reason} -> error(conn, 422, reason)
+      end
+    end)
+  end
+
+  def push_subscribe(conn, %{"id" => id, "subscription" => sub, "origin" => origin} = params) do
+    with_app(conn, id, fn app ->
+      opts = [app: app.id, name: Apps.view(app).name, test: params["test"] == true]
+
+      case Loom.Push.subscribe(sub, origin, opts) do
+        :ok -> json(conn, %{ok: true})
+        {:error, :invalid} -> error(conn, 422, "invalid subscription")
+      end
+    end)
+  end
+
+  def push_subscribe(conn, _params), do: error(conn, 422, "invalid subscription")
+
+  def push_unsubscribe(conn, %{"id" => id, "endpoint" => endpoint}) when is_binary(endpoint) do
+    with_app(conn, id, fn _app ->
+      Loom.Push.unsubscribe(endpoint)
+      json(conn, %{ok: true})
+    end)
+  end
+
+  def push_unsubscribe(conn, _params), do: error(conn, 422, "endpoint required")
 
   def events(conn, %{"id" => id}) do
     with_app(conn, id, fn _app ->

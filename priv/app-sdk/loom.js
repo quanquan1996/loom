@@ -15,6 +15,12 @@
 //   await loom.sessions.list() / .stop(id) / .delete(id)
 //   await loom.jobs.run("daily")                     a manifest job, now
 //   await loom.notify({summary: "…", priority: 6})   the user's bell
+//   await loom.push.state()                          "on" | "off" | "denied" | "unsupported" | "install"
+//   await loom.push.enable()                         this device gets the app's own notifications (from a tap)
+//   await loom.push.disable()
+//   await loom.push.send({title, body, path, tag})   to the app's devices, now
+//   await loom.push.schedule([{key, at, title, body, path}])  booked ahead, replacing every earlier booking
+//   await loom.push.scheduled()                      what is booked
 //   const off = loom.events(e => …)                  {type: "files", path} | {type: "turn", session, agent, ok}
 (() => {
   const app = location.pathname.split("/")[2]
@@ -153,6 +159,56 @@
     return () => { open = false; controller?.abort() }
   }
 
+  // The app's own notifications: a service worker of Loom's under the app's
+  // address, and a subscription Loom keeps for this app alone. On an iPhone
+  // only an app added to the Home Screen may have them ("install").
+  const swScope = `/apps/${app}/`
+  const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true
+  const ios = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+  const supported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window
+  const bytes = (b64) => {
+    const raw = atob((b64 + "=".repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/"))
+    return Uint8Array.from(raw, (c) => c.charCodeAt(0))
+  }
+  const current = async () => {
+    const reg = await navigator.serviceWorker.getRegistration(swScope)
+    return reg ? reg.pushManager.getSubscription() : null
+  }
+  const push = {
+    async state() {
+      if (!supported()) return ios() && !standalone() ? "install" : "unsupported"
+      if (Notification.permission === "denied") return "denied"
+      const sub = await current().catch(() => null)
+      if (!sub || Notification.permission !== "granted") return "off"
+      // Sent again on every look, so a subscription the browser rotated is kept.
+      json("POST", "/push/subscriptions", { subscription: sub.toJSON(), origin: location.origin }).catch(() => {})
+      return "on"
+    },
+    // Call it from a tap: the browser asks the user only then.
+    async enable({ test = true } = {}) {
+      if (!supported()) throw new Error(ios() && !standalone() ? "先把这个 app 添加到主屏幕，再从主屏幕打开" : "this browser has no web push")
+      const permission = await Notification.requestPermission()
+      if (permission !== "granted") throw new Error("notifications were not allowed")
+      const reg = await navigator.serviceWorker.register(swScope + "_sw.js", { scope: swScope })
+      const { key } = await json("GET", "/push")
+      const sub = (await reg.pushManager.getSubscription()) ||
+        (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(key) }))
+      await json("POST", "/push/subscriptions", { subscription: sub.toJSON(), origin: location.origin, test })
+      return "on"
+    },
+    async disable() {
+      const sub = await current().catch(() => null)
+      if (sub) {
+        await json("DELETE", "/push/subscriptions", { endpoint: sub.endpoint }).catch(() => {})
+        await sub.unsubscribe()
+      }
+      return "off"
+    },
+    send: (n) => json("POST", "/push", n),
+    schedule: async (pushes) => (await json("PUT", "/push/scheduled", { pushes })).scheduled,
+    scheduled: async () => (await json("GET", "/push")).scheduled,
+  }
+
   window.loom = {
     app,
     me: () => json("GET", "/me"),
@@ -162,6 +218,7 @@
     askJSON: async (agent, prompt) => parse(await window.loom.ask(agent, prompt)),
     jobs: { run: (name) => json("POST", `/jobs/${encodeURIComponent(name)}/run`) },
     notify: (notice) => json("POST", "/notify", notice),
+    push,
     events,
     parse,
   }

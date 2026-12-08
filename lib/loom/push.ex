@@ -12,6 +12,11 @@ defmodule Loom.Push do
     the notices worth a notification (0–5, only 0 from 00:00 to 07:00).
     A turn ending sends nothing: the user asked (2026-11-02) that only the
     important notices reach the phone.
+  - **And an app's own.** An app installed on a home screen subscribes by
+    itself, with its own service worker (`priv/app-sdk/app-sw.js`), and its
+    subscription is kept with the app's id. `notify_app/3` reaches only those
+    — what the app says, when the app says (`Loom.Apps`), opening the app —
+    and the bell never does.
   - **Not to a device that is looking.** A device showing a session says so on
     the lobby channel (`watching/3`), and gets nothing for that session while
     it is. Held only in memory, against the channel's pid: a device that drops
@@ -48,10 +53,23 @@ defmodule Loom.Push do
   Keep a browser's subscription (`PushSubscription.toJSON()`, string keys) and
   the origin it was made on, which notifications link back to. With `test:
   true` it is sent a notification at once, so turning them on shows they work.
+  With `app: id` it is an app's (`notify_app/3`), and `name:` titles the test.
   """
   def subscribe(subscription, origin, opts \\ [], server \\ @name),
+    do: GenServer.call(server, {:subscribe, subscription, origin, Map.new(opts)})
+
+  @doc """
+  A notification on the devices subscribed for app `id`, and on no other:
+  `%{title:, body:, path:, tag:}` (string or atom keys). It opens the app, at
+  `path` under its address when given. A newer one with the same `tag`
+  replaces the older.
+  """
+  def notify_app(id, notification, server \\ @name) when is_binary(id),
     do:
-      GenServer.call(server, {:subscribe, subscription, origin, Keyword.get(opts, :test, false)})
+      GenServer.cast(
+        server,
+        {:notify_app, id, Map.new(notification, fn {k, v} -> {to_string(k), v} end)}
+      )
 
   @doc "Forget a subscription, by its endpoint."
   def unsubscribe(endpoint, server \\ @name), do: GenServer.call(server, {:unsubscribe, endpoint})
@@ -98,15 +116,27 @@ defmodule Loom.Push do
 
   def handle_call(:list, _from, state), do: {:reply, Map.values(state.subs), state}
 
-  def handle_call({:subscribe, subscription, origin, test}, _from, state) do
+  def handle_call({:subscribe, subscription, origin, opts}, _from, state) do
     case parse(subscription, origin) do
       {:ok, sub} ->
         known = Map.get(state.subs, sub.endpoint, %{})
-        sub = Map.merge(sub, %{created_at: known[:created_at] || now_iso()})
+        app = if is_binary(opts[:app]), do: opts[:app]
+        sub = Map.merge(sub, %{created_at: known[:created_at] || now_iso(), app: app})
         state = save(put_in(state.subs[sub.endpoint], sub))
 
-        if test do
-          send_to(state, sub, message(sub, "loom", "Notifications are on.", nil))
+        cond do
+          opts[:test] != true ->
+            :ok
+
+          app ->
+            send_to(
+              state,
+              sub,
+              app_message(sub, %{"title" => opts[:name] || app, "body" => "通知已开启。"})
+            )
+
+          true ->
+            send_to(state, sub, message(sub, "loom", "Notifications are on.", nil))
         end
 
         {:reply, :ok, state}
@@ -134,8 +164,16 @@ defmodule Loom.Push do
   end
 
   def handle_cast({:notify, title, body, id}, state) do
-    for {endpoint, sub} <- state.subs, not looking?(state, endpoint, id) do
+    for {endpoint, sub} <- state.subs, sub[:app] == nil, not looking?(state, endpoint, id) do
       send_to(state, sub, message(sub, title, snippet(body), id))
+    end
+
+    {:noreply, state}
+  end
+
+  def handle_cast({:notify_app, id, notification}, state) do
+    for {_endpoint, %{app: ^id} = sub} <- state.subs do
+      send_to(state, sub, app_message(sub, notification))
     end
 
     {:noreply, state}
@@ -192,6 +230,38 @@ defmodule Loom.Push do
       }
     })
   end
+
+  # An app's: opens the app, at `path` inside it; shown with its icon.
+  defp app_message(sub, n) do
+    base = "#{sub.origin}/apps/#{sub.app}/"
+
+    path =
+      case n["path"] do
+        p when is_binary(p) ->
+          p |> String.trim_leading("/") |> then(&if(safe_path?(&1), do: &1, else: ""))
+
+        _ ->
+          ""
+      end
+
+    Jason.encode!(%{
+      web_push: 8030,
+      notification: %{
+        title: truncate(to_string(n["title"] || sub.app)),
+        body: snippet(to_string(n["body"] || "")),
+        navigate: base <> path,
+        tag: "app:#{sub.app}:#{n["tag"] || "push"}",
+        icon: base <> "icon-192.png",
+        data: %{app: sub.app}
+      }
+    })
+  end
+
+  # A path inside the app: no scheme, no host, no climbing out.
+  defp safe_path?(path),
+    do:
+      not String.contains?(path, ["//", "..", "\\"]) and
+        not Regex.match?(~r/\A[a-z][a-z0-9+.-]*:/i, path)
 
   defp send_to(state, sub, payload) do
     server = self()
@@ -259,7 +329,7 @@ defmodule Loom.Push do
       subs =
         for sub <- data["subscriptions"] || [], is_binary(sub["endpoint"]), into: %{} do
           {sub["endpoint"],
-           Map.new(~w(endpoint p256dh auth origin created_at)a, &{&1, sub[to_string(&1)]})}
+           Map.new(~w(endpoint p256dh auth origin created_at app)a, &{&1, sub[to_string(&1)]})}
         end
 
       {keys, subs}
