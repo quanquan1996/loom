@@ -2,13 +2,16 @@ import { Check, ChevronDown, ChevronLeft } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { MODELS, changeAgent, modelName, type AgentInfo } from "./api"
+import { refreshModels, useCliModels, type CliModel } from "./backends"
 
 /** The session's model as the menu names it: its own pick, or the agent's default. */
-export const modelLabel = (model: string | null | undefined) => (model ? modelName(model) : "Default")
+export const modelLabel = (model: string | null | undefined, listed?: CliModel[] | null) =>
+  model ? (listed?.find((m) => m.id === model)?.name ?? modelName(model)) : "Default"
 
 /**
- * The models a session can be on: the agent's default, then `MODELS` for its
- * backend. A pick is the session's, kept by the server and given to the agent
+ * The models a session can be on: the agent's default, then what its CLI
+ * lists (`refreshModels`, asked as the menu opens), or `MODELS` for a CLI that
+ * lists none or has not answered yet. A pick is the session's, kept by the server and given to the agent
  * as the next turn starts; a turn already running keeps the one it began with.
  * "Other…" takes any id the agent knows, for a model newer than the list.
  */
@@ -22,7 +25,9 @@ export function ModelList({
   onDone: () => void
 }) {
   const current = session.model ?? null
-  const choices: (string | null)[] = [null, ...(MODELS[session.backend] ?? [])]
+  const listed = useCliModels(session.backend)
+  useEffect(() => void refreshModels(session.backend), [session.backend])
+  const choices: (string | null)[] = [null, ...(listed?.map((m) => m.id) ?? MODELS[session.backend] ?? [])]
   if (current && !choices.includes(current)) choices.push(current)
 
   // Shown at once, the menu closed; see `changeAgent`.
@@ -43,7 +48,7 @@ export function ModelList({
       )}
       {choices.map((model) => (
         <button key={model ?? ""} role="menuitem" onClick={() => pick(model)} title={model ?? undefined}>
-          <span className="session-menu-label">{modelLabel(model)}</span>
+          <span className="session-menu-label">{modelLabel(model, listed)}</span>
           {model === current && <Check className="session-menu-more" />}
         </button>
       ))}
@@ -65,6 +70,7 @@ export function ModelList({
 /** On a wide window, the header's model chip: the menu the phone has under `…`. */
 export function ModelChip({ session }: { session: AgentInfo }) {
   const [at, setAt] = useState<{ top: number; right: number } | null>(null)
+  const listed = useCliModels(session.backend)
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -96,7 +102,7 @@ export function ModelChip({ session }: { session: AgentInfo }) {
           setAt({ top: r.bottom + 4, right: window.innerWidth - r.right })
         }}
       >
-        {modelLabel(session.model)}
+        {modelLabel(session.model, listed)}
         <ChevronDown />
       </button>
       {at &&

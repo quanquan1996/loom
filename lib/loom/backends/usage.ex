@@ -146,8 +146,10 @@ defmodule Loom.Backends.Usage do
   # ── Running a CLI ───────────────────────────────────────────────────────
 
   # In a scratch directory, so neither CLI files it under a real project, and
-  # under `timeout` so a hung CLI cannot hold the request.
-  defp run(names, args) do
+  # under `timeout` so a hung CLI cannot hold the request. Also
+  # `Loom.Backends.Models`'.
+  @doc false
+  def run(names, args) do
     case Enum.find_value(names, &find/1) do
       nil ->
         {:error, "not installed"}

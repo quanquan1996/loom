@@ -645,7 +645,8 @@ export const EFFORTS: Record<AgentBackend, string[]> = {
  * Code's aliases for the newest of each, so they move on as it updates
  * (its `sonnet`/`haiku` still mean 4.5 on Bedrock, hence the full ids) — Bedrock Mantle's for Codex (`~/.codex/config.toml`), and what
  * `kiro-cli chat --list-models` and `agy models` list (agy 1.5.26, 2026-12-08). The server takes any id; this is only
- * the menu.
+ * the menu, and for agy and Kiro only until their CLI's own list arrives
+ * (`refreshModels` in backends.ts).
  */
 export const MODELS: Record<AgentBackend, string[]> = {
   claude_code: [
