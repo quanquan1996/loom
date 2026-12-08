@@ -251,14 +251,23 @@ function Agents() {
     const next = enabled.includes(id) ? enabled.filter((b) => b !== id) : [...enabled, id]
     if (next.length) void saveBackends(next, def)
   }
+  // Folded by default: set once, rarely touched.
+  const [open, setOpen] = useState(false)
+  const defLabel = BACKENDS.find((b) => b.id === def)?.label ?? def
   return (
     <div className="settings-row agents">
-      <div className="settings-text">
-        <span className="settings-label">Agents</span>
+      <div className="settings-text agents-head">
+        <button className={"text-sizes-toggle" + (open ? " open" : "")} onClick={() => setOpen(!open)} aria-expanded={open}>
+          <span className="settings-label">Backend agents</span>
+          <ChevronRight />
+        </button>
         <span className="settings-hint">
-          Switch off the ones you don't use and the menus get shorter. New chats start on the default.
+          {open
+            ? "Switch off the ones you don't use and the menus get shorter. New chats start on the default."
+            : `Default: ${defLabel} · ${enabled.length} on.`}
         </span>
       </div>
+      {open && (
       <div className="agent-list">
         {BACKENDS.map((b) => {
           const on = enabled.includes(b.id)
@@ -289,6 +298,7 @@ function Agents() {
           )
         })}
       </div>
+      )}
     </div>
   )
 }

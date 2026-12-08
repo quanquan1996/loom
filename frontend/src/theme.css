@@ -1143,6 +1143,10 @@ pre.code,
   display: flex;
   flex-direction: column;
   padding: 4px 16px 12px;
+  /* Taller than the screen: the body scrolls under the fixed head. */
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .settings-row {
@@ -1335,10 +1339,15 @@ pre.code,
   gap: 10px;
 }
 
-.text-sizes .settings-text {
+.text-sizes .settings-text,
+.agents-head.settings-text {
   flex-direction: row;
   align-items: baseline;
   gap: 8px;
+}
+
+.agents-head.settings-text {
+  flex-wrap: wrap;
 }
 
 .text-sizes-toggle {
