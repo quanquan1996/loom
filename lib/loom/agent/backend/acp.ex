@@ -137,7 +137,7 @@ defmodule Loom.Agent.Backend.Acp do
       cwd:
         Backend.meta_get(meta, key(flavour, "cwd")) || Backend.meta_get(meta, :cc_cwd) ||
           default_cwd(),
-      instructions: Backend.meta_get(meta, :instructions),
+      instructions: with_home(Backend.meta_get(meta, :instructions)),
       model: Backend.meta_get(meta, key(flavour, "model")),
       # An incognito session's: spawned under `Loom.Agent.Sandbox`.
       sandbox: Backend.meta_get(meta, :sandbox) == true,
@@ -237,7 +237,29 @@ defmodule Loom.Agent.Backend.Acp do
   def release(handle), do: {:ok, teardown(handle)}
 
   def relocate(handle, cwd, instructions) do
-    {:ok, %{teardown(handle) | cwd: cwd || default_cwd(), instructions: instructions}}
+    {:ok, %{teardown(handle) | cwd: cwd || default_cwd(), instructions: with_home(instructions)}}
+  end
+
+  # Claude Code is where the user's rules, memory and skills live, and none of
+  # these CLIs reads them on its own. Rather than copy or link them into each
+  # CLI's config, every session is told where they are and reads them as files;
+  # the rules' own section for other backends says the rest.
+  @doc false
+  def with_home(instructions) do
+    claude = System.get_env("CLAUDE_CONFIG_DIR") || Path.expand("~/.claude")
+
+    home = """
+    The user's own setup lives with Claude Code, in `#{claude}`; you share it, read-only. \
+    Before your first reply, read `#{claude}/CLAUDE.md`: it is the user's global instructions, \
+    for you as well, and its section "Other backends" says how to read the user's memory \
+    (`#{claude}/projects/*/memory/MEMORY.md`) and skills (`#{claude}/skills/*/SKILL.md`). \
+    When a skill fits the task, read its SKILL.md and follow it. Do not write under `#{claude}`.
+    """
+
+    case instructions do
+      text when is_binary(text) and text != "" -> text <> "\n" <> home
+      _ -> home
+    end
   end
 
   def stop(handle) do

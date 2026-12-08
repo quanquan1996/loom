@@ -33,7 +33,11 @@ defmodule Loom.Agent.Backend.AgyTest do
     assert Agy.session_params(handle()) == %{
              cwd: "/tmp",
              mcpServers: [],
-             _meta: %{antigravity: %{systemPrompt: %{append: "be good"}}}
+             _meta: %{
+               antigravity: %{
+                 systemPrompt: %{append: Loom.Agent.Backend.Acp.with_home("be good")}
+               }
+             }
            }
 
     refute Map.has_key?(Agy.session_params(handle(%{instructions: nil})), :_meta)
@@ -277,5 +281,13 @@ defmodule Loom.Agent.Backend.AgyTest do
     assert Loom.Agent.Backend.impl(:agy) == Agy
     assert Loom.Agent.Backend.label(:agy) == "Antigravity"
     assert Loom.Agent.Backend.efforts(:agy) == []
+  end
+
+  test "every session is told where the user's rules, memory and skills are" do
+    home = Loom.Agent.Backend.Acp.with_home(nil)
+    claude = System.get_env("CLAUDE_CONFIG_DIR") || Path.expand("~/.claude")
+    assert home =~ Path.join(claude, "CLAUDE.md")
+    assert home =~ "skills"
+    assert Loom.Agent.Backend.Acp.with_home("be good") =~ ~r/^be good\n/
   end
 end
