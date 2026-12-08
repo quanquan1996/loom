@@ -2384,3 +2384,33 @@ h3.md-h {
   background: var(--fg);
   color: var(--bg);
 }
+
+/* What is being said, read off agy's screen: the last two lines, the
+   user's dimmer, the newest at the bottom. */
+.voice-captions {
+  width: 100%;
+  max-width: 34rem;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: center;
+  font-size: 0.95rem;
+  line-height: 1.45;
+}
+
+.voice-captions p {
+  margin: 0;
+  color: var(--fg);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.voice-captions p.user {
+  color: var(--fg-dim);
+}
+
+.voice-captions p:first-child:not(:last-child) {
+  opacity: 0.6;
+}

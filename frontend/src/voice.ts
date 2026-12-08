@@ -21,6 +21,8 @@ type Server = {
   error?: string | null
   started_at?: number
   captions?: Caption[]
+  // The call so far, as agy shows it on its screen; live while it goes on.
+  live?: Caption[]
 }
 
 const IN_RATE = 16000
@@ -163,6 +165,7 @@ export function useVoice(sessionId: string, enabled: boolean) {
     const ch = getSocket().channel(`voice:${sessionId}`, {})
     channel.current = ch
     ch.on("state", (s: Server) => setServer(s))
+    ch.on("live", ({ lines }: { lines: Caption[] }) => setServer((s) => ({ ...s, live: lines })))
     ch.on("audio", (data: ArrayBuffer) => sound.current?.play(data))
     ch.on("flush", () => sound.current?.flush())
     ch.join().receive("ok", (s: Server) => setServer(s))
@@ -256,6 +259,7 @@ export function useVoice(sessionId: string, enabled: boolean) {
     phase: server.phase,
     muted: server.muted ?? false,
     startedAt: server.started_at ?? null,
+    live: server.live ?? [],
     error: error ?? server.error ?? null,
     here,
     level,

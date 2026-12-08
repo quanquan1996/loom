@@ -10,10 +10,11 @@ defmodule LoomWeb.VoiceChannel do
 
   Server → client:
     - "state"         : %{phase: "starting" | "live" | "ending" | "ended" | "none",
-                          muted, error, started_at, captions}
+                          muted, error, started_at, captions, live}
     - "audio", binary : 24 kHz mono s16le, agy speaking
     - "flush"         : drop what is queued to play
-    - "caption"       : %{who: "user" | "agent", text}
+    - "caption"       : %{who: "user" | "agent", text}, as agy writes the call down
+    - "live"          : %{lines: [caption]}, the call so far as agy shows it
   """
   use Phoenix.Channel
 
@@ -65,6 +66,11 @@ defmodule LoomWeb.VoiceChannel do
 
   def handle_info({:voice, :flush}, socket) do
     push(socket, "flush", %{})
+    {:noreply, socket}
+  end
+
+  def handle_info({:voice, :live, lines}, socket) do
+    push(socket, "live", %{lines: lines})
     {:noreply, socket}
   end
 

@@ -45,6 +45,15 @@ export function VoiceCall({ v }: { v: Voice }) {
           <span>{status}</span>
           {elapsed && <span className="voice-call-time">{elapsed}</span>}
         </div>
+        {v.live.length > 0 && (
+          <div className="voice-captions" aria-live="polite">
+            {v.live.slice(-2).map((line, i) => (
+              <p key={v.live.length - 2 + i} className={line.who}>
+                {line.text}
+              </p>
+            ))}
+          </div>
+        )}
         {v.error && <div className="voice-call-error">{v.error}</div>}
         <div className="voice-call-actions">
           {v.here ? (

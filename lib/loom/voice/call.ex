@@ -38,7 +38,7 @@ defmodule Loom.Voice.Call do
   @start_timeout 45_000
   @alone_ms 30_000
   @max_ms 60 * 60_000
-  @poll_ms 1_000
+  @poll_ms 600
   # After "Stopped voice chat", for agy to write the call down.
   @settle_ms 4_000
 
@@ -91,6 +91,9 @@ defmodule Loom.Voice.Call do
         plays: [],
         clients: %{},
         captions: [],
+        # What agy shows of the call so far, read off its screen; see `live/1`.
+        live: [],
+        tmux: Path.join(dir, "tmux.sock"),
         voice_mtime: nil,
         alone_timer: nil,
         settle_timer: nil
@@ -130,10 +133,18 @@ defmodule Loom.Voice.Call do
     parent = self()
     File.mkdir_p!(call.cwd)
 
+    # Inside tmux, whose screen can be read as text (`capture-pane`): agy
+    # shows each line of the call as it is said, and writes them down only at
+    # the end. The PTY is tmux's client.
+    conf = Path.join(state.dir, "tmux.conf")
+    File.write!(conf, "set -g status off\nset -g history-limit 20000\n")
+
     {:ok, pty} =
-      ExPTY.spawn(agy, args,
-        cols: 120,
-        rows: 40,
+      ExPTY.spawn(
+        System.find_executable("tmux") || "tmux",
+        ["-S", state.tmux, "-f", conf, "new-session", "-x", "160", "-y", "50", agy | args],
+        cols: 160,
+        rows: 50,
         name: "xterm-256color",
         encoding: "utf-8",
         cwd: call.cwd,
@@ -261,7 +272,7 @@ defmodule Loom.Voice.Call do
 
   def handle_info(:poll, %{phase: phase} = state) when phase in [:live, :ending] do
     Process.send_after(self(), :poll, @poll_ms)
-    {:noreply, captions(state)}
+    {:noreply, state |> captions() |> live()}
   end
 
   def handle_info(:poll, state), do: {:noreply, state}
@@ -372,6 +383,8 @@ defmodule Loom.Voice.Call do
 
   @impl true
   def terminate(_reason, state) do
+    tmux(state, ["kill-server"])
+
     if state.pty && Process.alive?(state.pty) do
       if state.os_pid && state.os_pid > 1 do
         System.cmd("kill", ["-KILL", "--", "-#{state.os_pid}"], stderr_to_stdout: true)
@@ -442,7 +455,17 @@ defmodule Loom.Voice.Call do
 
   # A session's first call starts a conversation: the one agy has open. The
   # session is told at once, so a call that dies still leaves it on it.
-  defp found_conversation(%{os_pid: pid} = state) when is_integer(pid) do
+  defp found_conversation(state) do
+    pid =
+      case tmux(state, ["display-message", "-p", "\#{pane_pid}"]) do
+        {:ok, out} -> out |> String.trim() |> Integer.parse() |> elem(0)
+        _ -> nil
+      end
+
+    found_conversation(state, pid)
+  end
+
+  defp found_conversation(state, pid) when is_integer(pid) do
     conv =
       case File.ls("/proc/#{pid}/fd") do
         {:ok, fds} -> Enum.find_value(fds, &conversation_fd(pid, &1))
@@ -453,7 +476,105 @@ defmodule Loom.Voice.Call do
     conv
   end
 
-  defp found_conversation(_), do: nil
+  defp found_conversation(_state, _pid), do: nil
+
+  defp tmux(state, args) do
+    case System.cmd("tmux", ["-S", state.tmux | args], stderr_to_stdout: true) do
+      {out, 0} -> {:ok, out}
+      {out, _} -> {:error, out}
+    end
+  rescue
+    _ -> {:error, :no_tmux}
+  end
+
+  # The call as agy shows it: after its "Started voice chat", lines of the
+  # user's ("> …") and the agent's (indented), up to the prompt's box.
+  # Thinking, tool calls and notices are left out. Wrapped lines are joined
+  # (`-J`). Sent to the browsers whenever it changes.
+  defp live(%{phase: :live} = state) do
+    case tmux(state, ["capture-pane", "-p", "-J", "-S", "-3000"]) do
+      {:ok, screen} ->
+        lines = live_lines(screen)
+        if lines != state.live, do: broadcast(state, {:voice, :live, lines})
+        %{state | live: lines}
+
+      _ ->
+        state
+    end
+  end
+
+  defp live(state), do: state
+
+  @doc false
+  def live_lines(screen) do
+    rows = String.split(screen, "\n")
+
+    start =
+      rows
+      |> Enum.with_index()
+      |> Enum.filter(fn {row, _} -> String.contains?(row, "Started voice chat") end)
+      |> List.last()
+
+    case start do
+      nil ->
+        []
+
+      {_, i} ->
+        rows = Enum.drop(rows, i + 1)
+        # The prompt's box at the bottom: the last ">" row, and the rule above.
+        prompt =
+          rows
+          |> Enum.with_index()
+          |> Enum.filter(fn {row, _} -> String.starts_with?(row, ">") end)
+          |> List.last()
+
+        rows = if prompt, do: Enum.take(rows, elem(prompt, 1)), else: rows
+
+        rows
+        |> Enum.reject(&String.starts_with?(&1, "───"))
+        |> Enum.flat_map(&live_line/1)
+        |> Enum.chunk_by(& &1.who)
+        |> Enum.flat_map(fn
+          [%{who: "user"} | _] = run -> [%{who: "user", text: Enum.map_join(run, " ", & &1.text)}]
+          run -> run
+        end)
+        |> Enum.reduce([], &same_said/2)
+        |> Enum.reverse()
+    end
+  end
+
+  # agy shows the agent's written reply, then the voice reading it out
+  # (streaming, so a prefix of it at first): one line, the longer.
+  defp same_said(%{who: "agent", text: t} = line, [%{who: "agent", text: p} = prev | rest]) do
+    cond do
+      String.starts_with?(p, t) -> [prev | rest]
+      String.starts_with?(t, p) -> [line | rest]
+      true -> [line, prev | rest]
+    end
+  end
+
+  defp same_said(line, acc), do: [line | acc]
+
+  defp live_line(row) do
+    text = String.trim(row)
+
+    cond do
+      text == "" ->
+        []
+
+      String.starts_with?(row, "> ") ->
+        [%{who: "user", text: String.trim_leading(row, "> ") |> String.trim()}]
+
+      String.match?(text, ~r/^(▸|●|⎿|┃|Talk to the agent|f6 |✓|✗|…)/u) ->
+        []
+
+      String.starts_with?(row, "  ") ->
+        [%{who: "agent", text: text}]
+
+      true ->
+        []
+    end
+  end
 
   defp conversation_fd(pid, fd) do
     with {:ok, target} <- File.read_link("/proc/#{pid}/fd/#{fd}"),
@@ -475,7 +596,8 @@ defmodule Loom.Voice.Call do
       muted: state.muted,
       error: state.error,
       started_at: DateTime.to_unix(state.started_at, :millisecond),
-      captions: Enum.reverse(state.captions)
+      captions: Enum.reverse(state.captions),
+      live: state.live
     }
   end
 
