@@ -25,7 +25,16 @@ config :loom, LoomWeb.Endpoint, http: [port: String.to_integer(System.get_env("P
 # Everything loom owns on disk — session headers, transcripts, and the files a
 # user attached — lives here. Under the user's home rather than the release,
 # because a deploy replaces `priv/`.
-config :loom, :home, System.get_env("LOOM_HOME") || Path.expand("~/.loom")
+#
+# A test run never gets the real one: a module whose file has no test override
+# of its own (tunnels.json did not) would otherwise be read and rewritten by
+# the suite — 2026-12-08 a run wiped the user's saved P2P tunnels.
+config :loom,
+       :home,
+       if(config_env() == :test,
+         do: Path.join(System.tmp_dir!(), "loom-test-#{System.pid()}/home"),
+         else: System.get_env("LOOM_HOME") || Path.expand("~/.loom")
+       )
 
 # Agent sessions run Claude Code or Codex as a child process; loom runs no
 # model requests of its own, so there is no API key or region here. Both CLIs
