@@ -1,14 +1,18 @@
-import { ArrowUp, Bell, Check, CheckCircle2, Circle, Clock, History, MessageSquare, Moon, X } from "lucide-react"
+import { AppWindow, ArrowUp, Bell, Check, CheckCircle2, Circle, Clock, History, MessageSquare, Moon, X } from "lucide-react"
 import { useEffect, useState } from "react"
 import { createPortal } from "react-dom"
 import {
   addTodo,
   deleteTodo,
   dismissNotice,
+  doneReminder,
   laterNotice,
   updateTodo,
   type Notice,
+  type Reminder,
+  type Reminders,
   type Todo,
+  type Upcoming,
 } from "./api"
 import "./Notices.css"
 
@@ -23,10 +27,11 @@ import "./Notices.css"
  * The bands, by priority: 0–2 urgent and 3–5 important (notified at once,
  * one each; only 0 between 00:00 and 07:00), 6–10 the rest.
  *
- * Beside the notices, the user's to-dos.
+ * Beside the notices, what the user's apps remind them of (`Loom.Apps`),
+ * every app's and only there; then the user's to-dos.
  */
 
-type Tab = "notices" | "todos"
+type Tab = "notices" | "reminders" | "todos"
 
 /** Put off by the user, and not yet back. */
 export const putOff = (n: Notice) => (n.later_until ?? 0) > Date.now()
@@ -44,9 +49,9 @@ export const openNotices = (notices: Notice[]) =>
   notices.filter((n) => n.status === "open").sort((a, b) => a.priority - b.priority || b.created_at - a.created_at)
 
 /** The sidebar's bell: a count of the urgent ones, else a dot for important. */
-export function BellButton({ notices, onClick }: { notices: Notice[]; onClick: () => void }) {
+export function BellButton({ notices, reminders = 0, onClick }: { notices: Notice[]; reminders?: number; onClick: () => void }) {
   const count = notices.filter(urgent).length
-  const dot = count === 0 && notices.some(important)
+  const dot = count === 0 && (notices.some(important) || reminders > 0)
   return (
     <button className="icon-btn bell-btn" onClick={onClick} title="Notifications">
       <Bell />
@@ -59,13 +64,17 @@ export function BellButton({ notices, onClick }: { notices: Notice[]; onClick: (
 export function NoticesSheet({
   notices,
   todos,
+  reminders,
   onOpen,
+  onOpenApp,
   onAnswered,
   onClose,
 }: {
   notices: Notice[]
   todos: Todo[]
+  reminders: Reminders
   onOpen: (n: Notice) => void
+  onOpenApp: (app: string) => void
   onAnswered: (n: Notice) => void
   onClose: () => void
 }) {
@@ -84,6 +93,9 @@ export function NoticesSheet({
           <div className="bell-tabs" role="tablist">
             <button role="tab" aria-selected={tab === "notices"} className={tab === "notices" ? "on" : ""} onClick={() => setTab("notices")}>
               Notifications{open.length > 0 && <span className="bell-tab-n">{open.length}</span>}
+            </button>
+            <button role="tab" aria-selected={tab === "reminders"} className={tab === "reminders" ? "on" : ""} onClick={() => setTab("reminders")}>
+              Reminders{reminders.open.length > 0 && <span className="bell-tab-n">{reminders.open.length}</span>}
             </button>
             <button role="tab" aria-selected={tab === "todos"} className={tab === "todos" ? "on" : ""} onClick={() => setTab("todos")}>
               To-do{openTodos > 0 && <span className="bell-tab-n">{openTodos}</span>}
@@ -104,6 +116,8 @@ export function NoticesSheet({
         </div>
         {tab === "todos" ? (
           <TodoList todos={todos} />
+        ) : tab === "reminders" ? (
+          <ReminderList reminders={reminders} onOpenApp={(app) => { onOpenApp(app); onClose() }} />
         ) : (
           <div className="search-results bell-list">
             {history ? (
@@ -147,6 +161,72 @@ export function NoticesSheet({
       </div>
     </div>,
     document.body,
+  )
+}
+
+/**
+ * What the apps said, newest first: a tap opens the app (and is done with
+ * it), Done clears it. Below, the next one each app has booked.
+ */
+function ReminderList({ reminders, onOpenApp }: { reminders: Reminders; onOpenApp: (app: string) => void }) {
+  // Cleared on the tap; the server's next list settles it either way.
+  const [gone, setGone] = useState<Set<string>>(new Set())
+  useEffect(() => setGone(new Set()), [reminders])
+  const open = reminders.open.filter((r) => !gone.has(r.id))
+  const done = (r: Reminder) => {
+    setGone((g) => new Set(g).add(r.id))
+    doneReminder(r.id).catch(() => setGone((g) => { const n = new Set(g); n.delete(r.id); return n }))
+  }
+  return (
+    <div className="search-results bell-list">
+      {open.length ? (
+        open.map((r) => (
+          <div key={r.id} className="bell-card reminder" role="button" onClick={() => { done(r); onOpenApp(r.app) }}>
+            <div className="bell-card-head">
+              <AppMark r={r} />
+              <span className="bell-source">{r.app_name}</span>
+              <span className="bell-age">· {when(r.at)}</span>
+            </div>
+            {r.title !== r.app_name && <div className="bell-summary">{r.title}</div>}
+            <div className={r.title !== r.app_name ? "bell-detail" : "bell-summary"}>{r.body}</div>
+            <div className="bell-acts" onClick={(e) => e.stopPropagation()}>
+              <button className="bell-btn" onClick={() => done(r)}>
+                <Check /> Done
+              </button>
+            </div>
+          </div>
+        ))
+      ) : (
+        <div className="bell-empty">
+          <CheckCircle2 />
+          <span>No reminders</span>
+        </div>
+      )}
+      {reminders.upcoming.length > 0 && (
+        <section>
+          <div className="bell-band">Coming up</div>
+          {reminders.upcoming.map((u) => (
+            <div key={u.app} className="bell-card reminder upcoming" role="button" onClick={() => onOpenApp(u.app)}>
+              <div className="bell-card-head">
+                <AppMark r={u} />
+                <span className="bell-source">{u.app_name}</span>
+                <span className="bell-age">· {clock(u.at)}</span>
+              </div>
+              <div className="bell-detail">{u.body}</div>
+            </div>
+          ))}
+        </section>
+      )}
+    </div>
+  )
+}
+
+function AppMark({ r }: { r: Reminder | Upcoming }) {
+  const [broken, setBroken] = useState(false)
+  return r.icon && !broken ? (
+    <img className="bell-mark bell-app-icon" src={r.icon} alt="" onError={() => setBroken(true)} />
+  ) : (
+    <AppWindow className="bell-mark" />
   )
 }
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { Channel } from "phoenix"
 import { getSocket } from "./socket"
-import type { AgentInfo, Device, Employee, Notice, PendingSignIn, Project, Todo } from "./api"
+import type { AgentInfo, Device, Employee, Notice, PendingSignIn, Project, Reminders, Todo } from "./api"
 import { moreAgents, stillCreating } from "./api"
 
 export type Watching = { endpoint: string; session: string | null }
@@ -27,6 +27,8 @@ type Lobby = {
   upsertNotice: (notice: Notice) => void
   // The user's to-dos, open first, pushed whole likewise.
   todos: Todo[]
+  // What the user's apps tell them, every app's; pushed whole likewise.
+  reminders: Reminders
   loaded: boolean
   // Recents is read down to `before` (ms), and goes on if `more`; `loadOlder`
   // fetches the next page. The join sends only a window (`Loom.Agent.Window`).
@@ -67,6 +69,7 @@ export function useLobby(enabled: boolean, watching: Watching | null = null): Lo
   const [employees, setEmployees] = useState<Map<string, Employee>>(new Map())
   const [notices, setNotices] = useState<Notice[]>([])
   const [todos, setTodos] = useState<Todo[]>([])
+  const [reminders, setReminders] = useState<Reminders>({ open: [], upcoming: [] })
   // Password sign-ins from other devices waiting for a yes (`Loom.Auth`).
   const [authPending, setAuthPending] = useState<PendingSignIn[]>([])
   // The caller's own answer, before the push: the list comes again anyway.
@@ -207,6 +210,7 @@ export function useLobby(enabled: boolean, watching: Watching | null = null): Lo
     channel.on("employee_removed", ({ id }: { id: string }) => dropEmployee(id))
     channel.on("notices", ({ notices }: { notices: Notice[] }) => setNotices(notices))
     channel.on("todos", ({ todos }: { todos: Todo[] }) => setTodos(todos))
+    channel.on("reminders", (r: Reminders) => setReminders(r))
     channel.on("auth_pending", ({ pending }: { pending: PendingSignIn[] }) => setAuthPending(pending))
 
     channel
@@ -220,6 +224,7 @@ export function useLobby(enabled: boolean, watching: Watching | null = null): Lo
           employees,
           notices,
           todos,
+          reminders,
           auth_pending,
           more,
           before,
@@ -232,6 +237,7 @@ export function useLobby(enabled: boolean, watching: Watching | null = null): Lo
           employees?: Employee[]
           notices?: Notice[]
           todos?: Todo[]
+          reminders?: Reminders
           auth_pending?: PendingSignIn[]
         }) => {
         joined = true
@@ -274,6 +280,7 @@ export function useLobby(enabled: boolean, watching: Watching | null = null): Lo
         setEmployees(new Map((employees ?? []).map((e) => [e.id, e])))
         setNotices(notices ?? [])
         setTodos(todos ?? [])
+        setReminders(reminders ?? { open: [], upcoming: [] })
         setAuthPending(auth_pending ?? [])
         setLoaded(true)
         },
@@ -319,6 +326,7 @@ export function useLobby(enabled: boolean, watching: Watching | null = null): Lo
     notices,
     upsertNotice,
     todos,
+    reminders,
     authPending,
     devices: deviceList,
     upsertDevice,

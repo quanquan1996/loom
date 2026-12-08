@@ -343,48 +343,8 @@ defmodule LoomWeb.AppControllerTest do
     end
   end
 
-  describe "the app's own notifications" do
-    test "are booked ahead, replacing what was booked, soonest first", %{conn: conn} do
-      now = System.system_time(:millisecond)
-
-      pushes = [
-        %{key: "d2", at: now + 2 * 86_400_000, body: "明天"},
-        %{key: "d1", at: now + 86_400_000, title: "词汇宝", body: "今天 32 个复习", path: "#study"}
-      ]
-
-      assert %{
-               "scheduled" => [
-                 %{"key" => "d1", "title" => "词汇宝"},
-                 %{"key" => "d2", "title" => "Vocab"}
-               ]
-             } =
-               conn
-               |> put("/api/apps/vocab/push/scheduled", %{pushes: pushes})
-               |> json_response(200)
-
-      assert %{"key" => key, "scheduled" => [_, _]} =
-               conn |> get("/api/apps/vocab/push") |> json_response(200)
-
-      assert is_binary(key)
-
-      assert %{"scheduled" => [%{"key" => "d2"}]} =
-               conn
-               |> put("/api/apps/vocab/push/scheduled", %{pushes: [hd(pushes)]})
-               |> json_response(200)
-
-      for bad <- [
-            [%{key: "x", at: now + 90 * 86_400_000, body: "too far"}],
-            [%{key: "", at: now, body: "no key"}],
-            [%{key: "x", at: "soon", body: "not a time"}],
-            "not a list"
-          ] do
-        assert conn |> put("/api/apps/vocab/push/scheduled", %{pushes: bad}) |> json_response(422)
-      end
-
-      assert [%{key: "d2"}] = Apps.scheduled_pushes(%{id: "vocab"})
-    end
-
-    test "are sent when due, once; one long missed is dropped", %{app: app} do
+  describe "reminders" do
+    setup do
       test = self()
       name = :"apps_#{System.unique_integer([:positive])}"
       path = Path.join(System.tmp_dir!(), "#{name}.json")
@@ -392,64 +352,119 @@ defmodule LoomWeb.AppControllerTest do
 
       pid =
         start_supervised!(
-          {Apps, name: name, path: path, schedule: false, push: &send(test, {:pushed, &1, &2})},
+          {Apps,
+           name: name,
+           path: path,
+           schedule: false,
+           notify: &send(test, {:notified, &1, &2, &3, &4})},
           id: name
         )
 
-      {:ok, _} = Apps.put("vocab", app.dir, app.project_id, name)
+      {:ok, server: name, pid: pid, path: path}
+    end
+
+    test "booked ones turn into reminders when due, once; one long missed is dropped", %{
+      app: app,
+      server: server,
+      pid: pid,
+      path: path
+    } do
+      {:ok, _} = Apps.put("vocab", app.dir, app.project_id, server)
       now = System.system_time(:millisecond)
 
-      {:ok, _} =
-        Apps.schedule_push(
+      {:ok, [_, _]} =
+        Apps.book(
           app,
           [
-            %{"key" => "due", "at" => now - 1_000, "body" => "该学了", "path" => "#study"},
-            %{"key" => "later", "at" => now + 3_600_000, "body" => "later"}
+            %{"key" => "d1", "at" => now - 1_000, "body" => "今天 32 个复习", "tag" => "daily"},
+            %{"key" => "d2", "at" => now + 86_400_000, "body" => "明天", "tag" => "daily"}
           ],
-          name
+          server
         )
 
-      send(pid, :tick)
+      assert %{open: [], upcoming: [%{app: "vocab", app_name: "Vocab", body: "今天 32 个复习"}]} =
+               Apps.reminders(server)
 
-      assert_receive {:pushed, "vocab",
-                      %{"tag" => "due", "body" => "该学了", "title" => "Vocab", "path" => "#study"}}
+      Phoenix.PubSub.subscribe(Loom.PubSub, Loom.Agent.lobby_topic())
+      send(pid, :tick)
+      assert_receive {:notified, "Vocab", "今天 32 个复习", "vocab", "daily"}
+
+      assert_receive {:reminders,
+                      %{open: [%{id: rid, body: "今天 32 个复习"}], upcoming: [%{body: "明天"}]}}
 
       send(pid, :tick)
-      refute_receive {:pushed, _, _}, 100
-      assert [%{key: "later"}] = Apps.scheduled_pushes(app, name)
+      refute_receive {:notified, _, _, _, _}, 100
+
+      # Kept across a restart, as the bell shows it.
+      name2 = :"apps_#{System.unique_integer([:positive])}"
+      start_supervised!({Apps, name: name2, path: path, schedule: false}, id: name2)
+      assert %{open: [%{id: ^rid}], upcoming: [_]} = Apps.reminders(name2)
+
+      assert :ok = Apps.done_reminder(rid, server)
+      assert %{open: []} = Apps.reminders(server)
+      assert {:error, :not_found} = Apps.done_reminder(rid, server)
 
       assert {[], [%{key: "old"}], []} =
-               Apps.due_pushes([%{key: "old", at: now - 3 * 3_600_000}], now)
+               Apps.due_booked([%{key: "old", at: now - 3 * 3_600_000}], now)
     end
 
-    test "a device subscribes for the app alone", %{conn: conn} do
-      sub = %{
-        endpoint: "https://push.example/app-#{System.unique_integer([:positive])}",
-        keys: %{p256dh: "BCVxsr7N_eNgVRqvHtD0zQ", auth: "BTBZMqHH6r4Tts7J_aSIgg"}
-      }
+    test "a newer one with the same tag replaces the older; others stay", %{
+      app: app,
+      server: server
+    } do
+      {:ok, _} = Apps.put("vocab", app.dir, app.project_id, server)
+      {:ok, _} = Apps.remind(app, %{"body" => "一", "tag" => "daily"}, server)
+      {:ok, _} = Apps.remind(app, %{"body" => "二", "tag" => "daily"}, server)
+      {:ok, _} = Apps.notify(app, %{"summary" => "三"}, server)
+      assert %{open: open} = Apps.reminders(server)
+      assert open |> Enum.map(& &1.body) |> Enum.sort() == ["三", "二"]
+      assert_receive {:notified, "Vocab", "三", "vocab", "notice"}
+    end
+  end
+
+  describe "reminders through the API" do
+    test "are booked, listed and refused when malformed", %{conn: conn} do
+      now = System.system_time(:millisecond)
+
+      ok = [
+        %{key: "d2", at: now + 2 * 86_400_000, body: "明天"},
+        %{key: "d1", at: now + 86_400_000, body: "今天"}
+      ]
+
+      assert %{
+               "booked" => [%{"key" => "d1", "title" => "Vocab", "tag" => "d1"}, %{"key" => "d2"}]
+             } =
+               conn
+               |> put("/api/apps/vocab/reminders/booked", %{reminders: ok})
+               |> json_response(200)
+
+      assert %{"booked" => [_, _]} =
+               conn |> get("/api/apps/vocab/reminders/booked") |> json_response(200)
+
+      for bad <- [
+            [%{key: "x", at: now + 90 * 86_400_000, body: "too far"}],
+            [%{key: "", at: now, body: "no key"}],
+            [%{key: "x", at: now, body: ""}],
+            "not a list"
+          ] do
+        assert conn
+               |> put("/api/apps/vocab/reminders/booked", %{reminders: bad})
+               |> json_response(422)
+      end
 
       assert conn
-             |> post("/api/apps/vocab/push/subscriptions", %{
-               subscription: sub,
-               origin: "https://loom.example"
-             })
+             |> put("/api/apps/vocab/reminders/booked", %{reminders: []})
              |> json_response(200)
-
-      assert Enum.any?(Loom.Push.list(), &(&1.endpoint == sub.endpoint and &1.app == "vocab"))
-
-      assert conn
-             |> delete("/api/apps/vocab/push/subscriptions", %{endpoint: sub.endpoint})
-             |> json_response(200)
-
-      refute Enum.any?(Loom.Push.list(), &(&1.endpoint == sub.endpoint))
-      assert conn |> post("/api/apps/vocab/push/subscriptions", %{}) |> json_response(422)
     end
 
-    test "the service worker is served to anyone, as script", %{} do
-      conn = get(build_conn(), "/apps/vocab/_sw.js")
-      assert conn.status == 200
-      assert get_resp_header(conn, "content-type") |> hd() =~ "javascript"
-      assert conn.resp_body =~ "notificationclick"
+    test "one sent now is in the bell's tab until done", %{conn: conn} do
+      assert %{"id" => rid} =
+               conn |> post("/api/apps/vocab/reminders", %{body: "该背单词了"}) |> json_response(200)
+
+      assert Enum.any?(Apps.reminders().open, &(&1.id == rid and &1.app_name == "Vocab"))
+      assert conn |> post("/api/reminders/#{rid}/done") |> json_response(200)
+      refute Enum.any?(Apps.reminders().open, &(&1.id == rid))
+      assert conn |> post("/api/reminders/#{rid}/done") |> json_response(404)
     end
   end
 

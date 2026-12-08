@@ -153,6 +153,7 @@ function App() {
     notices,
     upsertNotice,
     todos,
+    reminders,
     authPending,
     loaded,
     recents,
@@ -453,6 +454,20 @@ function App() {
     setView("app")
     setDrawerOpen(false)
   }
+  // An app's reminder tapped: `/?app=<id>` on a cold start, a message from
+  // the worker when Loom is already open.
+  const openAppRef = useRef(openApp)
+  openAppRef.current = openApp
+  useEffect(() => {
+    if (!authed) return
+    const url = new URL(window.location.href)
+    const id = url.searchParams.get("app")
+    if (!id) return
+    url.searchParams.delete("app")
+    history.replaceState(null, "", url.pathname + url.search + url.hash)
+    openApp(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authed])
   const [projectPage, setProjectPage] = useState<string | null>(null)
   // Kept across projects and visits: back from a chat, the tab it was on.
   const [projectTab, setProjectTab] = useState<ProjectTab>("files")
@@ -543,6 +558,7 @@ function App() {
   // session rather than opening a second window.
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
+      if (e.data?.type === "open-app" && typeof e.data.app === "string") openAppRef.current(e.data.app)
       if (e.data?.type === "open-session" && typeof e.data.session === "string") {
         setEmployeeTab(null)
         setActiveId(e.data.session)
@@ -889,6 +905,7 @@ function App() {
       onOpenDream={(scope) => void openSleep(scope)}
       employees={employees}
       notices={notices}
+      reminderCount={reminders.open.length}
       onOpenBell={() => {
         setBellOpen(true)
         setDrawerOpen(false)
@@ -1255,6 +1272,8 @@ function App() {
         <NoticesSheet
           notices={notices}
           todos={todos}
+          reminders={reminders}
+          onOpenApp={openApp}
           onOpen={openNotice}
           onAnswered={upsertNotice}
           onClose={() => setBellOpen(false)}

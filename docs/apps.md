@@ -64,29 +64,26 @@ of an update.
 | `loom.sessions.send(id, text, {onText, onTool})` | Send; resolves to the reply, streamed through `onText`. |
 | `loom.sessions.get(id)` / `.list()` / `.stop(id)` / `.delete(id)` | |
 | `loom.jobs.run(name)` | Run a manifest job now. |
-| `loom.notify({summary, priority, key, needs, detail})` | Post to your bell. |
-| `loom.push.state()` | This device and the app's own notifications: `on`, `off`, `denied`, `unsupported`, or `install` (an iPhone that has not added the app to its Home Screen). |
-| `loom.push.enable()` / `.disable()` | Turn them on for this device — from a tap, as the browser asks the user then — or off. |
-| `loom.push.send({title, body, path, tag})` | A notification on the app's devices now. A tap opens the app at `path`. |
-| `loom.push.schedule([{key, at, title, body, path}])` | Book notifications ahead (`at` in ms; up to 60, at most 62 days on), replacing every earlier booking. Loom sends each at its time; one missed by more than two hours is dropped. |
-| `loom.push.scheduled()` | What is booked. |
+| `loom.remind({body, title, tag})` | A reminder now: in the bell's **Reminders** tab and on your devices. An app keeps one per `tag`; a newer replaces the older. |
+| `loom.reminders.book([{key, at, body, title, tag}])` | Book reminders ahead (`at` in ms; up to 60, at most 62 days on), replacing every earlier booking. Each becomes a reminder at its time; one missed by more than two hours is dropped. |
+| `loom.reminders.booked()` | What is booked. |
+| `loom.notify({summary, key})` | The older call: a reminder too. |
 | `loom.events(fn)` | `{type: "files", path}` when a page wrote a file, `{type: "turn", session, agent, ok}` when an agent's turn ended. Returns a function that stops it. |
 
 The same over HTTP, under `/api/apps/<id>/`, with Loom's bearer token: see
 `LoomWeb.AppController`.
 
-## The app's own notifications
+## Reminders
 
-An app can have notifications of its own, apart from your bell: they show the
-app's icon and its words, a tap opens the app, and the bell's rules (priority,
-quiet hours) do not apply. Each device turns them on in the app itself
-(`loom.push.enable()`); on an iPhone that needs the app added to the Home
-Screen and opened from there. Loom serves the service worker for them at
-`/apps/<id>/_sw.js`, scoped to the app; the app writes none of its own.
+What an app tells you goes to the bell's **Reminders** tab, between
+Notifications and To-do: every app's there, none among the agents'
+notices. Each also notifies your devices, titled with the app's name, and a
+tap — on the notification or the card — opens Loom on the app. Below the
+open ones, the tab shows the next one each app has booked.
 
-For a reminder, let the page book it: when it saves progress it knows what
-tomorrow holds, so it books tomorrow's notification with the right numbers
-(`loom.push.schedule`), and books today's away once today's work is done. No
+For a daily reminder, let the page book it: when it saves progress it knows
+what the next days hold, so it books them with the right numbers
+(`loom.reminders.book`), and drops today's once today's work is done. No
 model is asked and no job runs.
 
 ## Where things are

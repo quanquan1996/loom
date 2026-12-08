@@ -169,11 +169,10 @@ defmodule LoomWeb.Router do
     delete "/apps/:id/sessions/:sid", AppController, :delete_session
     post "/apps/:id/jobs/:name/run", AppController, :run_job
     post "/apps/:id/notify", AppController, :notify
-    get "/apps/:id/push", AppController, :push_info
-    post "/apps/:id/push", AppController, :push
-    put "/apps/:id/push/scheduled", AppController, :schedule_push
-    post "/apps/:id/push/subscriptions", AppController, :push_subscribe
-    delete "/apps/:id/push/subscriptions", AppController, :push_unsubscribe
+    post "/apps/:id/reminders", AppController, :remind
+    get "/apps/:id/reminders/booked", AppController, :booked
+    put "/apps/:id/reminders/booked", AppController, :book
+    post "/reminders/:rid/done", AppController, :done_reminder
     get "/apps/:id/events", AppController, :events
 
     get "/push", PushController, :show

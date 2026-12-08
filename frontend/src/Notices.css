@@ -288,12 +288,31 @@
   }
 }
 
-/* Notifications · To-do · Chat */
+/* Notifications · Reminders · To-do · Chat */
 .bell-tabs {
   display: flex;
   flex: 1 1 auto;
   gap: 6px;
   min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.bell-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.bell-tabs button {
+  flex: 0 0 auto;
+}
+
+.bell-app-icon {
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+.bell-card.upcoming {
+  opacity: 0.75;
 }
 
 .bell-tabs button {

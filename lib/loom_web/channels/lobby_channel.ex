@@ -5,7 +5,8 @@ defmodule LoomWeb.LobbyChannel do
   Server → client:
     - join reply : `%{sessions: [summary], more: bool, before: ms, nodes: [device], projects: [project],
                      employees: [employee], notices: [notice],
-                     todos: [todo], auth_pending: [sign-in]}`,
+                     todos: [todo], reminders: %{open:, upcoming:},
+                     auth_pending: [sign-in]}`,
                    all whole lists but `sessions`, which is the window of
                    `Loom.Agent.Window.initial/1`
     - "session"  : one summary, whenever that session's header changes
@@ -20,6 +21,7 @@ defmodule LoomWeb.LobbyChannel do
     - "notices"  : `%{notices: [notice]}`, the whole bell (`Loom.Notices`),
                    whenever it changes
     - "todos"    : `%{todos: [todo]}`, the user's to-dos, likewise
+    - "reminders": `%{open: [reminder], upcoming: [booked]}`, every app's (`Loom.Apps`)
     - "auth_pending" : `%{pending: [sign-in]}`, password sign-ins waiting for
                    a signed-in device to allow them (`Loom.Auth`)
 
@@ -60,6 +62,7 @@ defmodule LoomWeb.LobbyChannel do
        employees: Loom.Employees.list(),
        notices: Loom.Notices.list(),
        todos: Loom.Notices.todos(),
+       reminders: Loom.Apps.reminders(),
        auth_pending: Loom.Auth.pending()
      }, socket}
   end
@@ -109,6 +112,11 @@ defmodule LoomWeb.LobbyChannel do
 
   def handle_info({:notices, list}, socket) do
     push(socket, "notices", %{notices: list})
+    {:noreply, socket}
+  end
+
+  def handle_info({:reminders, view}, socket) do
+    push(socket, "reminders", view)
     {:noreply, socket}
   end
 

@@ -23,22 +23,23 @@ self.addEventListener("push", (event) => {
       tag: n.tag,
       icon: "/icons/icon-192.png",
       badge: "/icons/icon-192.png",
-      data: { navigate: n.navigate || "/", session: n.data?.session ?? null },
+      data: { navigate: n.navigate || "/", session: n.data?.session ?? null, app: n.data?.app ?? null },
     }),
   )
 })
 
-// Back to the session: an open window is told which one and brought forward,
-// otherwise the app is opened on it.
+// Back to the session (or, for an app's reminder, the app): an open window is
+// told which one and brought forward, otherwise Loom is opened on it.
 self.addEventListener("notificationclick", (event) => {
   event.notification.close()
-  const { navigate, session } = event.notification.data ?? {}
+  const { navigate, session, app } = event.notification.data ?? {}
   event.waitUntil(
     (async () => {
       const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true })
       const open = windows.find((w) => new URL(w.url).origin === self.location.origin)
       if (open) {
         if (session) open.postMessage({ type: "open-session", session })
+        if (app) open.postMessage({ type: "open-app", app })
         await open.focus()
         return
       }

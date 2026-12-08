@@ -185,6 +185,8 @@ type Props = {
   onHire: () => void
   // The bell, whose button sits beside Search; see Notices.tsx.
   notices: Notice[]
+  // Open app reminders: a dot on the bell.
+  reminderCount?: number
   onOpenBell: () => void
   onOpenSearch: () => void
 }
@@ -234,6 +236,7 @@ export function Sidebar({
   onOpenEmployee,
   onHire,
   notices,
+  reminderCount = 0,
   onOpenBell,
   onOpenSearch,
 }: Props) {
@@ -361,7 +364,7 @@ export function Sidebar({
           <button className="icon-btn search-btn" onClick={onOpenSearch} title="Search chats">
             <Search />
           </button>
-          <BellButton notices={notices} onClick={onOpenBell} />
+          <BellButton notices={notices} reminders={reminderCount} onClick={onOpenBell} />
           {/* A phone's drawer is put away by a swipe or a tap beside it. */}
           {!narrow && (
             <button className="icon-btn" onClick={onCollapse} title="Hide sidebar">

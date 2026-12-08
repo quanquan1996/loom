@@ -176,74 +176,19 @@ defmodule Loom.PushTest do
              Push.list(name)
   end
 
-  describe "an app's own" do
-    test "reach only the app's devices, opening the app; the bell passes them by", %{
-      server: server
-    } do
-      :ok = Push.subscribe(subscription(1), "https://loom.example", [], server)
-      :ok = Push.subscribe(subscription(2), "https://loom.example", [app: "vocab"], server)
-      :ok = Push.subscribe(subscription(3), "https://loom.example", [app: "other"], server)
+  test "an app's reminder opens Loom on the app, one per app and tag", %{server: server} do
+    :ok = Push.subscribe(subscription(1), "https://loom.example", [], server)
+    Push.notify_app("词汇宝", "今天 **32** 个复习", "vocab", "daily", server)
 
-      notify(server, "a_1", "bell")
-      assert_receive {:delivered, "https://push.example/1", _, _}
-      refute_receive {:delivered, _, _, _}, 100
-
-      Push.notify_app(
-        "vocab",
-        %{title: "词汇宝", body: "今天 **32** 个复习", path: "/#study", tag: "daily"},
-        server
-      )
-
-      assert_receive {:delivered, "https://push.example/2",
-                      %{
-                        "web_push" => 8030,
-                        "notification" => %{
-                          "title" => "词汇宝",
-                          "body" => "今天 32 个复习",
-                          "navigate" => "https://loom.example/apps/vocab/#study",
-                          "tag" => "app:vocab:daily",
-                          "icon" => "https://loom.example/apps/vocab/icon-192.png",
-                          "data" => %{"app" => "vocab"}
-                        }
-                      }, _}
-
-      refute_receive {:delivered, _, _, _}, 100
-    end
-
-    test "never leave the app's address", %{server: server} do
-      :ok = Push.subscribe(subscription(2), "https://loom.example", [app: "vocab"], server)
-
-      for path <- ["//evil.example/x", "https://evil.example", "../../", "javascript:alert(1)"] do
-        Push.notify_app("vocab", %{"body" => "x", "path" => path}, server)
-        assert_receive {:delivered, _, %{"notification" => %{"navigate" => url}}, _}
-        assert %URI{host: "loom.example", path: "/apps/vocab/" <> rest} = URI.parse(url)
-        refute rest =~ ".."
-      end
-    end
-
-    test "turning on says so under the app's name", %{server: server} do
-      :ok =
-        Push.subscribe(
-          subscription(2),
-          "https://loom.example",
-          [app: "vocab", name: "词汇宝", test: true],
-          server
-        )
-
-      assert_receive {:delivered, _,
-                      %{"notification" => %{"title" => "词汇宝", "tag" => "app:vocab:push"}}, _}
-    end
-
-    test "are kept as the app's across a restart", %{server: server, path: path} do
-      :ok = Push.subscribe(subscription(2), "https://loom.example", [app: "vocab"], server)
-      name = :"push_#{System.unique_integer([:positive])}"
-
-      start_supervised!(
-        {Push, name: name, path: path, deliver: fn _, _, _, _ -> {:ok, 201, ""} end},
-        id: name
-      )
-
-      assert [%{endpoint: "https://push.example/2", app: "vocab"}] = Push.list(name)
-    end
+    assert_receive {:delivered, _,
+                    %{
+                      "notification" => %{
+                        "title" => "词汇宝",
+                        "body" => "今天 32 个复习",
+                        "navigate" => "https://loom.example/?app=vocab",
+                        "tag" => "app:vocab:daily",
+                        "data" => %{"app" => "vocab"}
+                      }
+                    }, _}
   end
 end

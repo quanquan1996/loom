@@ -40,11 +40,11 @@ there is nothing to restart. The user reloads the page.
   `data/…json` ahead of time and let the page read it. Call a model while the
   user waits only for what cannot be prepared: grading what they just typed,
   a conversation.
-- **A reminder is a booked push, not a job.** `loom.push.schedule` books the
-  app's own notifications ahead with words the page already knows (tomorrow's
-  counts, at the time the user picked in the app); Loom sends them on time
-  with no model. Use `loom.notify` (the bell) only for what the user must
-  see among Loom's own notices.
+- **A reminder is booked, not a job.** `loom.reminders.book` books the app's
+  reminders ahead with words the page already knows (tomorrow's counts, at
+  the time the user picked in the app); Loom turns each into a card in the
+  bell's Reminders tab and a notification, with no model. Everything an app
+  says lands in that tab, `loom.notify` included.
 - **`loom.ask` for one answer, `loom.sessions` for a conversation.** `ask`
   keeps nothing and has no tools. A session remembers, may use the tools its
   agent is given, and streams.

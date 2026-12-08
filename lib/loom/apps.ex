@@ -29,12 +29,14 @@ defmodule Loom.Apps do
       with a kind of its own.
     * **jobs** — a manifest job's prompt, sent to a fresh session of its agent
       at each match of its cron expression.
-    * **notify** — a notice on the user's bell.
-    * **push** — notifications of the app's own, on the devices where the
-      app was installed and turned them on (`Loom.Push.notify_app/3`): sent
-      now, or at times the page booked ahead (`schedule_push/3`), which this
-      server keeps and sends on its minute tick. No model is asked: a
-      reminder's words are the page's, written when it knows them.
+    * **reminders** — what an app tells the user, in the bell's Reminders
+      tab, apart from the agents' notices: every app's there, none in
+      Notifications. Sent now (`remind/2`, and `notify/2`, the older name), or
+      booked ahead with the words the page already knows (`book/2`), which
+      this server keeps and turns into a reminder on its minute tick — no
+      model is asked. Each one also notifies the user's devices
+      (`Loom.Push.notify_app/5`), and a tap opens Loom on the app. An app
+      keeps one reminder per `tag`: a newer replaces the older.
 
   ## The project
 
@@ -68,11 +70,14 @@ defmodule Loom.Apps do
   @max_file 20 * 1024 * 1024
   @max_listed 2000
   @ask_timeout :timer.minutes(3)
-  # Booked notifications: how many an app may hold, how far ahead, and how
-  # late one is still worth sending (Loom was down at its time).
-  @max_pushes 60
-  @push_ahead 62 * 24 * 3600 * 1000
-  @push_late 2 * 3600 * 1000
+  # Booked reminders: how many an app may hold, how far ahead, and how late
+  # one is still worth sending (Loom was down at its time). Reminders shown
+  # in the bell go after a week.
+  @max_booked 60
+  @book_ahead 62 * 24 * 3600 * 1000
+  @book_late 2 * 3600 * 1000
+  @reminder_ttl 7 * 24 * 3600 * 1000
+  @reminders_per_app 20
 
   def start_link(opts),
     do: GenServer.start_link(__MODULE__, opts, name: Keyword.get(opts, :name, @name))
@@ -555,75 +560,71 @@ defmodule Loom.Apps do
     end
   end
 
+  @doc "Post to the user's bell in the app's name; `key` updates an open one."
+  # The older call: an app's notice is a reminder like any other of the app's.
+  def notify(app, attrs, server \\ @name) do
+    remind(app, %{"body" => attrs["summary"], "tag" => attrs["key"] || "notice"}, server)
+  end
+
+  # ── Reminders ─────────────────────────────────────────────────────────────
+
   @doc """
-  Book the app's notifications, replacing every one booked before: a list of
-  `%{"key", "at" (ms since the epoch), "title", "body", "path"}`. Each is sent
-  at its time to the devices the app has (`Loom.Push.notify_app/3`), with its
-  `key` as the tag. `{:ok, booked}` or `{:error, reason}`.
+  A reminder from the app now: `%{"body", "title", "tag"}` (title the app's
+  name, tag `"now"` by default). In the bell's Reminders tab and on the
+  user's devices. `{:ok, reminder}` or `{:error, reason}`.
   """
-  def schedule_push(app, pushes, server \\ @name) do
-    with {:ok, pushes} <- valid_pushes(app, pushes, now()) do
-      GenServer.call(server, {:pushes, app.id, pushes})
+  def remind(app, attrs, server \\ @name) do
+    with {:ok, [r]} <-
+           valid_booked(app, [Map.merge(attrs, %{"key" => "now", "at" => now()})], now()) do
+      GenServer.call(server, {:remind, app.id, r})
     end
   end
 
-  @doc "The app's booked notifications, soonest first."
-  def scheduled_pushes(app, server \\ @name) do
-    case get(app.id, server) do
-      {:ok, a} -> Map.get(a, :pushes, [])
-      :error -> []
+  @doc """
+  Book the app's reminders ahead, replacing every one it booked before: a
+  list of `%{"key", "at" (ms since the epoch), "body", "title", "tag"}`, at
+  most #{@max_booked}, none more than 62 days on. Each becomes a reminder at
+  its time; one missed by more than two hours is dropped. `{:ok, booked}`.
+  """
+  def book(app, list, server \\ @name) do
+    with {:ok, list} <- valid_booked(app, list, now()) do
+      GenServer.call(server, {:book, app.id, list})
     end
   end
 
-  @doc ~s(A notification of the app's own, now: `%{"title", "body", "path", "tag"}`.)
-  def push(app, n) do
-    with {:ok, [n]} <-
-           valid_pushes(
-             app,
-             [
-               %{
-                 "key" => n["tag"] || "now",
-                 "at" => now(),
-                 "title" => n["title"],
-                 "body" => n["body"] || "",
-                 "path" => n["path"]
-               }
-             ],
-             now()
-           ) do
-      Loom.Push.notify_app(app.id, %{
-        "title" => n.title,
-        "body" => n.body,
-        "path" => n.path,
-        "tag" => n.key
-      })
+  @doc "What the app has booked, soonest first."
+  def booked(app, server \\ @name), do: GenServer.call(server, {:booked, app.id})
 
-      :ok
-    end
-  end
+  @doc """
+  The bell's Reminders tab: `%{open: [reminder], upcoming: [booked]}`, every
+  app's, newest first and soonest first, each with the app's name and icon.
+  """
+  def reminders(server \\ @name), do: GenServer.call(server, :reminders)
 
-  defp valid_pushes(app, pushes, now) when is_list(pushes) and length(pushes) <= @max_pushes do
+  @doc "The user is done with a reminder."
+  def done_reminder(id, server \\ @name), do: GenServer.call(server, {:done_reminder, id})
+
+  defp valid_booked(app, list, now) when is_list(list) and length(list) <= @max_booked do
     name = view(app).name
 
-    Enum.reduce_while(pushes, {:ok, []}, fn
-      %{} = p, {:ok, acc} ->
-        with key when is_binary(key) and byte_size(key) in 1..64 <- p["key"] || p[:key],
-             at when is_integer(at) and at >= now - @push_late and at <= now + @push_ahead <-
-               p["at"] || p[:at],
-             body when is_binary(body) and byte_size(body) <= 600 <- p["body"] || p[:body],
-             title when is_binary(title) and byte_size(title) <= 200 <-
-               p["title"] || p[:title] || name,
-             path when is_binary(path) and byte_size(path) <= 300 <- p["path"] || p[:path] || "" do
-          {:cont, {:ok, [%{key: key, at: at, title: title, body: body, path: path} | acc]}}
+    list
+    |> Enum.reduce_while({:ok, []}, fn
+      %{} = b, {:ok, acc} ->
+        with key when is_binary(key) and byte_size(key) in 1..64 <- b["key"],
+             at when is_integer(at) and at >= now - @book_late and at <= now + @book_ahead <-
+               b["at"],
+             body when is_binary(body) and byte_size(body) in 1..600 <- b["body"],
+             title when is_binary(title) and byte_size(title) <= 200 <- b["title"] || name,
+             tag when is_binary(tag) and byte_size(tag) in 1..64 <- b["tag"] || key do
+          {:cont, {:ok, [%{key: key, at: at, title: title, body: body, tag: tag} | acc]}}
         else
           _ ->
             {:halt,
-             {:error,
-              "a push is {key (1-64 bytes), at (ms, now to 62 days on), body, title?, path?}"}}
+             {:error, "a reminder is {key, at (ms, now to 62 days on), body, title?, tag?}"}}
         end
 
       _other, _acc ->
-        {:halt, {:error, "a push is an object"}}
+        {:halt, {:error, "a reminder is an object"}}
     end)
     |> case do
       {:ok, list} -> {:ok, list |> Enum.uniq_by(& &1.key) |> Enum.sort_by(& &1.at)}
@@ -631,24 +632,15 @@ defmodule Loom.Apps do
     end
   end
 
-  defp valid_pushes(_app, _pushes, _now),
-    do: {:error, "pushes is a list of at most #{@max_pushes}"}
+  defp valid_booked(_app, _list, _now), do: {:error, "a list of at most #{@max_booked} reminders"}
 
   @doc false
-  # The booked notifications due by `now`: `{send, drop, keep}`; one more than
-  # `@push_late` past its time is dropped unsent.
-  def due_pushes(pushes, now) do
-    {due, keep} = Enum.split_with(pushes, &(&1.at <= now))
-    {send, drop} = Enum.split_with(due, &(now - &1.at <= @push_late))
+  # The booked reminders due by `now`: `{send, drop, keep}`; one more than
+  # `@book_late` past its time is dropped unsent.
+  def due_booked(list, now) do
+    {due, keep} = Enum.split_with(list, &(&1.at <= now))
+    {send, drop} = Enum.split_with(due, &(now - &1.at <= @book_late))
     {send, drop, keep}
-  end
-
-  @doc "Post to the user's bell in the app's name; `key` updates an open one."
-  def notify(app, attrs) do
-    Loom.Notices.post(
-      %{kind: "app", id: "app:" <> app.id, name: view(app).name},
-      Map.take(attrs, ["summary", "priority", "key", "needs", "detail"])
-    )
   end
 
   defp event(id, event),
@@ -678,13 +670,16 @@ defmodule Loom.Apps do
     path = Keyword.get(opts, :path, path())
     Phoenix.PubSub.subscribe(Loom.PubSub, Agent.turns_topic())
     if Keyword.get(opts, :schedule, true), do: Process.send_after(self(), :tick, 60_000)
+    {booked, reminders} = load_reminders(path)
 
     {:ok,
      %{
        path: path,
        apps: load(path),
+       booked: booked,
+       reminders: reminders,
        checked_at: DateTime.utc_now(),
-       push: Keyword.get(opts, :push, &Loom.Push.notify_app/2)
+       notify: Keyword.get(opts, :notify, &Loom.Push.notify_app/4)
      }}
   end
 
@@ -709,17 +704,43 @@ defmodule Loom.Apps do
     end
   end
 
-  def handle_call({:pushes, id, pushes}, _from, state) do
-    case state.apps[id] do
-      nil -> {:reply, {:error, :not_found}, state}
-      app -> {:reply, {:ok, pushes}, save(put_in(state.apps[id], Map.put(app, :pushes, pushes)))}
+  def handle_call({:remind, id, r}, _from, state) do
+    {r, state} = fire(state, id, r, now())
+    {:reply, {:ok, r}, state |> save() |> broadcast()}
+  end
+
+  def handle_call({:book, id, list}, _from, state) do
+    if Map.has_key?(state.apps, id) do
+      {:reply, {:ok, list},
+       %{state | booked: Map.put(state.booked, id, list)} |> save() |> broadcast()}
+    else
+      {:reply, {:error, :not_found}, state}
+    end
+  end
+
+  def handle_call({:booked, id}, _from, state), do: {:reply, Map.get(state.booked, id, []), state}
+  def handle_call(:reminders, _from, state), do: {:reply, reminders_view(state), state}
+
+  def handle_call({:done_reminder, rid}, _from, state) do
+    if Enum.any?(state.reminders, &(&1.id == rid)) do
+      state = %{state | reminders: Enum.reject(state.reminders, &(&1.id == rid))}
+      {:reply, :ok, state |> save() |> broadcast()}
+    else
+      {:reply, {:error, :not_found}, state}
     end
   end
 
   def handle_call({:delete, id}, _from, state) do
     if Map.has_key?(state.apps, id) do
-      state = save(%{state | apps: Map.delete(state.apps, id)})
-      {:reply, :ok, state}
+      state =
+        %{
+          state
+          | apps: Map.delete(state.apps, id),
+            booked: Map.delete(state.booked, id),
+            reminders: Enum.reject(state.reminders, &(&1.app == id))
+        }
+
+      {:reply, :ok, state |> save() |> broadcast()}
     else
       {:reply, {:error, :not_found}, state}
     end
@@ -751,7 +772,7 @@ defmodule Loom.Apps do
     end
 
     Process.send_after(self(), :tick, 60_000)
-    {:noreply, send_pushes(%{state | checked_at: now}, System.system_time(:millisecond))}
+    {:noreply, tick_reminders(%{state | checked_at: now}, System.system_time(:millisecond))}
   end
 
   # A turn of an app's session is over: its frontend is told.
@@ -770,28 +791,76 @@ defmodule Loom.Apps do
 
   def handle_info(_other, state), do: {:noreply, state}
 
-  defp send_pushes(state, now) do
-    {apps, changed} =
-      Enum.map_reduce(state.apps, false, fn {id, app}, changed ->
-        case due_pushes(Map.get(app, :pushes, []), now) do
-          {[], [], _keep} ->
-            {{id, app}, changed}
+  # A reminder shown and sent: it replaces the app's open one with its tag.
+  defp fire(state, id, b, at) do
+    r = %{
+      id: "r_" <> Base.url_encode64(:crypto.strong_rand_bytes(6), padding: false),
+      app: id,
+      title: b.title,
+      body: b.body,
+      tag: b.tag,
+      at: at
+    }
+
+    mine =
+      Enum.filter(state.reminders, &(&1.app == id and &1.tag != b.tag))
+      |> Enum.take(@reminders_per_app - 1)
+
+    others = Enum.reject(state.reminders, &(&1.app == id))
+    state.notify.(b.title, b.body, id, b.tag)
+    {r, %{state | reminders: [r | mine] ++ others}}
+  end
+
+  defp tick_reminders(state, now) do
+    {state, changed} =
+      Enum.reduce(state.booked, {state, false}, fn {id, list}, {state, changed} ->
+        case due_booked(list, now) do
+          {[], [], _} ->
+            {state, changed}
 
           {send, _drop, keep} ->
-            for p <- send,
-                do:
-                  state.push.(id, %{
-                    "title" => p.title,
-                    "body" => p.body,
-                    "path" => p.path,
-                    "tag" => p.key
-                  })
-
-            {{id, Map.put(app, :pushes, keep)}, true}
+            state = Enum.reduce(send, state, fn b, st -> st |> fire(id, b, now) |> elem(1) end)
+            {%{state | booked: Map.put(state.booked, id, keep)}, true}
         end
       end)
 
-    if changed, do: save(%{state | apps: Map.new(apps)}), else: state
+    {kept, gone} = Enum.split_with(state.reminders, &(now - &1.at < @reminder_ttl))
+    state = %{state | reminders: kept}
+    if changed or gone != [], do: state |> save() |> broadcast(), else: state
+  end
+
+  defp reminders_view(state) do
+    meta = fn id ->
+      case state.apps[id] do
+        nil ->
+          nil
+
+        app ->
+          v = view(app)
+          %{app_name: v.name, icon: v.icon && "/apps/#{id}/#{v.icon}"}
+      end
+    end
+
+    open =
+      for r <- Enum.sort_by(state.reminders, &(-&1.at)), m = meta.(r.app), do: Map.merge(r, m)
+
+    upcoming =
+      for {id, [b | _]} <- state.booked, m = meta.(id) do
+        Map.merge(%{app: id, title: b.title, body: b.body, tag: b.tag, at: b.at}, m)
+      end
+      |> Enum.sort_by(& &1.at)
+
+    %{open: open, upcoming: upcoming}
+  end
+
+  defp broadcast(state) do
+    Phoenix.PubSub.broadcast(
+      Loom.PubSub,
+      Agent.lobby_topic(),
+      {:reminders, reminders_view(state)}
+    )
+
+    state
   end
 
   @doc false
@@ -834,36 +903,43 @@ defmodule Loom.Apps do
              }}
           end
 
-        pushes =
-          for %{"key" => k, "at" => at} = p <- a["pushes"] || [], is_binary(k), is_integer(at) do
-            %{
-              key: k,
-              at: at,
-              title: p["title"] || "",
-              body: p["body"] || "",
-              path: p["path"] || ""
-            }
-          end
-
         {id,
-         %{
-           id: id,
-           dir: dir,
-           project_id: project,
-           installed_at: a["installed_at"],
-           jobs: jobs,
-           pushes: pushes
-         }}
+         %{id: id, dir: dir, project_id: project, installed_at: a["installed_at"], jobs: jobs}}
       end
     else
       _ -> %{}
     end
   end
 
+  defp load_reminders(path) do
+    with {:ok, body} <- File.read(path), {:ok, %{} = data} <- Jason.decode(body) do
+      booked =
+        for {id, list} <- data["booked"] || %{}, is_list(list), into: %{} do
+          {id,
+           for(
+             %{"key" => k, "at" => at} = b <- list,
+             is_integer(at),
+             do: %{key: k, at: at, title: b["title"], body: b["body"], tag: b["tag"] || k}
+           )}
+        end
+
+      reminders =
+        for %{"id" => rid, "app" => app, "at" => at} = r <- data["reminders"] || [],
+            is_integer(at) do
+          %{id: rid, app: app, at: at, title: r["title"], body: r["body"], tag: r["tag"]}
+        end
+
+      {booked, reminders}
+    else
+      _ -> {%{}, []}
+    end
+  end
+
   defp save(state) do
     File.mkdir_p!(Path.dirname(state.path))
     tmp = state.path <> ".tmp"
-    File.write!(tmp, Jason.encode!(%{apps: Map.values(state.apps)}, pretty: true))
+    body = %{apps: Map.values(state.apps), booked: state.booked, reminders: state.reminders}
+    File.write!(tmp, Jason.encode!(body, pretty: true))
     File.rename!(tmp, state.path)
     state
   end

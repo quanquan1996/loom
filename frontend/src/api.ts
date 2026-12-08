@@ -1731,6 +1731,25 @@ export function dismissNotice(id: string): Promise<Notice> {
   return notice(apiCall(`/api/notices/${id}/dismiss`, { method: "POST" }))
 }
 
+/** What the user's apps tell them (`Loom.Apps`): the bell's Reminders tab. */
+export type Reminder = {
+  id: string
+  app: string
+  app_name: string
+  icon: string | null
+  title: string
+  body: string
+  tag: string
+  at: number
+}
+/** A reminder an app booked, not yet due: the next one of each app. */
+export type Upcoming = Omit<Reminder, "id">
+export type Reminders = { open: Reminder[]; upcoming: Upcoming[] }
+
+export async function doneReminder(id: string): Promise<void> {
+  await apiCall(`/api/reminders/${id}/done`, { method: "POST" })
+}
+
 /** The user's own list, beside the bell: added by them, or by an agent they told to. */
 export type Todo = {
   id: string

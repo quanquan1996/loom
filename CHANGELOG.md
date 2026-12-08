@@ -28,12 +28,12 @@ that ran live. Format after [Keep a Changelog](https://keepachangelog.com/).
   memory are the project's, so a chat there sees what the app sees. Its agents'
   sessions stay out of Recents, search, tidying and Dream, and on Claude Code
   run with only the tools the manifest lists and none of your own settings.
-- **An app's own notifications.** An app added to a home screen can turn on
-  notifications of its own (`loom.push.enable()`): its icon, its words, a tap
-  opens the app, and they never go through the bell. A page sends one now
-  (`loom.push.send`) or books them ahead (`loom.push.schedule`), which Loom
-  keeps and sends on time without asking a model — a daily reminder whose
-  numbers the page worked out.
+- **Reminders.** A third tab in the bell, between Notifications and To-do,
+  for what your apps tell you — every app's, and only there. An app sends one
+  now (`loom.remind`) or books them ahead (`loom.reminders.book`), which Loom
+  turns into a card and a notification on time without asking a model: a
+  daily reminder whose numbers the page worked out. A tap opens the app; the
+  tab also shows what each app has coming up.
   An app opens in the main column, can fill the whole window (remembered per
   app; Esc comes back), or opens in a window of its own.
   On a phone, add the app's page to the Home Screen. See `docs/apps.md`.

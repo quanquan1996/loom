@@ -13,8 +13,7 @@ defmodule LoomWeb.AppWebController do
   frontend keeps in `localStorage` and reloads — or, with no token there,
   sends the browser to sign in and come back. Anything else gets a 401 —
   but the web manifest and the icons, which a browser installing the app asks
-  for without cookies (`public?/1`), and the service worker for the app's own
-  notifications (`_sw.js`, Loom's, the same for every app).
+  for without cookies (`public?/1`).
 
   Signing in happens at `/apps/<id>/_signin`, which is Loom's own shell under
   the app's address rather than at `/`: an app added to a Home Screen is an
@@ -80,14 +79,6 @@ defmodule LoomWeb.AppWebController do
       # for the password and then goes on to `next`. See the moduledoc.
       parts == ["_signin"] ->
         LoomWeb.SpaController.index(conn, params)
-
-      # The app's service worker, for its own notifications: Loom's, the
-      # same for every app, scoped to the app's directory. Nothing secret.
-      parts == ["_sw.js"] ->
-        conn
-        |> put_resp_content_type("text/javascript")
-        |> put_resp_header("cache-control", "no-cache")
-        |> send_file(200, Path.join(:code.priv_dir(:loom), "app-sdk/app-sw.js"))
 
       not signed_in?(conn) and page? ->
         gate(conn)
