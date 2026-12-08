@@ -1,5 +1,6 @@
 import {
   AppWindow,
+  AudioLines,
   Bell,
   BellOff,
   Check,
@@ -152,7 +153,13 @@ type Props = {
   renamingId: string | null
   onRenamed: (id: string, title: string | null) => Promise<void>
   onSelect: (id: string) => void
-  onCreate: (backend: AgentBackend, projectId?: string, incognito?: boolean, model?: string | null) => void
+  onCreate: (
+    backend: AgentBackend,
+    projectId?: string,
+    incognito?: boolean,
+    model?: string | null,
+    voice?: boolean,
+  ) => void
   onDelete: (id: string) => void
   // From a row's menu: put its name up for editing, pin it, move it.
   onRename: (id: string) => void
@@ -286,6 +293,7 @@ export function Sidebar({
           after it, so the title and the line under it start together. */}
       <span className={"dot " + s.status} title={s.status} />
       {s.kind === "incognito" && <HatGlasses className="session-incognito" aria-label="Incognito" />}
+      {s.voice && <AudioLines className="session-incognito" aria-label="Voice chat" />}
       {s.id === renamingId ? (
         <RenameInput value={s.title ?? s.id} stem={false} onDone={(title) => onRenamed(s.id, title)} />
       ) : working && !narrow ? (
@@ -644,9 +652,9 @@ export function Sidebar({
           owner=".nav-new-more, .new-chat-more"
           anchor={newMenu}
           defaultBackend={defaultBackend}
-          onPick={(backend, model, incognito) => {
+          onPick={(backend, model, incognito, voice) => {
             setNewMenu(null)
-            onCreate(backend, undefined, incognito, model)
+            onCreate(backend, undefined, incognito, model, voice)
           }}
           onClose={() => setNewMenu(null)}
         />

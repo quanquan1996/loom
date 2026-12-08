@@ -398,6 +398,10 @@ export type AgentInfo = {
   // Older servers do not send it.
   kind?: "dream" | "employee_chat" | "employee_work" | "employee_setup" | "bell" | "task" | "incognito" | "notice" | null
   employee_id?: string | null
+  // A voice chat (agy): the page offers a call, `Loom.Voice`; `in_call` while
+  // one is going on. Older servers do not send them.
+  voice?: boolean
+  in_call?: boolean
   // When a safety classifier stopped the model here (ms), and why; a session
   // kept for a fixed job is then carried on in a fresh one. See
   // `Loom.Agent.flagged?/1`. Older servers do not send it.
@@ -477,9 +481,11 @@ export async function createAgent(
   incognito?: boolean,
   model?: string | null,
   id?: string,
+  voice?: boolean,
 ): Promise<AgentInfo> {
   const body: Record<string, unknown> = { backend }
   if (id) body.id = id
+  if (voice) body.voice = true
   if (projectId) body.project_id = projectId
   else if (incognito) body.incognito = true
   if (model) body.model = model
@@ -524,14 +530,16 @@ export function createAgentLater(
   projectId?: string | null,
   incognito?: boolean,
   model?: string | null,
+  voice?: boolean,
 ): { info: AgentInfo; made: Promise<AgentInfo> } {
   const id = newAgentId()
   const now = Date.now()
   const info: AgentInfo = {
     id,
-    title: null,
+    title: voice ? "Voice chat" : null,
     backend,
     backend_label: backend,
+    voice: voice || undefined,
     project_id: projectId ?? null,
     kind: incognito && !projectId ? "incognito" : null,
     model: model ?? null,
@@ -548,7 +556,7 @@ export function createAgentLater(
     seq: -1,
   }
   const make = (): Promise<AgentInfo> =>
-    createAgent(backend, projectId, incognito, model, id).then(
+    createAgent(backend, projectId, incognito, model, id, voice).then(
       (made) => {
         entry.done = true
         return made

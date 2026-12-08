@@ -4,6 +4,7 @@ defmodule LoomWeb.UserSocket do
   channel "terminal:*", LoomWeb.TerminalChannel
   channel "agent:*", LoomWeb.AgentChannel
   channel "agents", LoomWeb.LobbyChannel
+  channel "voice:*", LoomWeb.VoiceChannel
 
   @impl true
   def connect(%{"token" => token}, socket, connect_info) do

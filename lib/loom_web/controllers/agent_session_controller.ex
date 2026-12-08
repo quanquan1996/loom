@@ -179,9 +179,14 @@ defmodule LoomWeb.AgentSessionController do
       :model,
       if(is_binary(params["model"]) and params["model"] != "", do: params["model"])
     )
+    # A voice chat (agy): its page offers a call, `Loom.Voice`. The call
+    # starts agy itself, so there is nothing to warm.
+    |> maybe_put(:voice, if(params["voice"] == true, do: true))
+    |> maybe_put(:title, if(params["voice"] == true and params["title"] == nil, do: "Voice chat"))
+    |> maybe_put(:title_by, if(params["voice"] == true and params["title"] == nil, do: "auto"))
     # Someone is about to type in it: the engine starts now, not on the
     # first message (`Backend.warm/2`).
-    |> maybe_put(:warm, true)
+    |> maybe_put(:warm, if(params["voice"] != true, do: true))
   end
 
   defp maybe_put(opts, _key, nil), do: opts
@@ -200,6 +205,8 @@ defmodule LoomWeb.AgentSessionController do
       preview: Map.get(info, :preview),
       recap: Map.get(info, :recap),
       kind: info.kind,
+      voice: Map.get(info, :voice, false),
+      in_call: Map.get(info, :in_call, false),
       employee_id: Map.get(info, :employee_id),
       seen_seq: info.seen_seq,
       reply_seq: Map.get(info, :reply_seq, 0),

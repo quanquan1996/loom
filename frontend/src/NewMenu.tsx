@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, HatGlasses, SquarePen } from "lucide-react"
+import { AudioLines, ChevronLeft, ChevronRight, HatGlasses, SquarePen } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import type { AgentBackend } from "./api"
@@ -7,7 +7,10 @@ import { BACKENDS, useOffered } from "./backends"
 
 export { BACKENDS }
 
-type Kind = "chat" | "incognito"
+type Kind = "chat" | "incognito" | "voice"
+
+// The engines a voice chat can be on: agy's live voice mode (`Loom.Voice`).
+const VOICE: AgentBackend[] = ["agy"]
 
 /**
  * What a new session is, in the session menu's look. From New chat: a chat or
@@ -15,6 +18,8 @@ type Kind = "chat" | "incognito"
  * the default engine — or, behind each one's arrow, on any engine; the model
  * is the engine's default, picked later in the header. Only the engines switched
  * on in Settings are listed, and with one of them there is no arrow at all.
+ * A voice chat is a call with the agent (`Loom.Voice`), offered only on the
+ * engines that can talk (`VOICE`), and the row only when one of them is on.
  * From a project page's "+" (`engines`): just which engine. Opens
  * upwards when there is no room below, as from the phone's floating pill.
  */
@@ -31,7 +36,7 @@ export function NewMenu({
   owner: string
   engines?: boolean
   defaultBackend?: AgentBackend
-  onPick: (backend: AgentBackend, model: string | null, incognito: boolean) => void
+  onPick: (backend: AgentBackend, model: string | null, incognito: boolean, voice?: boolean) => void
   onClose: () => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -39,6 +44,7 @@ export function NewMenu({
   // Which one's engines are shown, in place of the two.
   const [models, setModels] = useState<Kind | null>(null)
   const offered = useOffered()
+  const talking = offered.filter((b) => VOICE.includes(b.id))
 
   useLayoutEffect(() => {
     const el = ref.current
@@ -66,13 +72,14 @@ export function NewMenu({
     }
   }, [onClose, owner, models])
 
+  const pick = (k: Kind, backend: AgentBackend) => onPick(backend, null, k === "incognito", k === "voice")
   const kind = (k: Kind, icon: ReactNode, label: string) => (
     <div className="new-menu-kind">
-      <button role="menuitem" onClick={() => onPick(defaultBackend, null, k === "incognito")}>
+      <button role="menuitem" onClick={() => pick(k, k === "voice" ? talking[0].id : defaultBackend)}>
         {icon}
         <span className="session-menu-label">{label}</span>
       </button>
-      {offered.length > 1 && (
+      {(k === "voice" ? talking.length > 0 : offered.length > 1) && (
         <button className="new-menu-more" title="Choose the engine" onClick={() => setModels(k)}>
           <ChevronRight />
         </button>
@@ -89,11 +96,11 @@ export function NewMenu({
   ) : models ? (
     <>
       <button role="menuitem" className="session-menu-back" onClick={() => setModels(null)}>
-        <ChevronLeft /> {models === "incognito" ? "Incognito chat" : "Chat"}
+        <ChevronLeft /> {models === "incognito" ? "Incognito chat" : models === "voice" ? "Voice chat" : "Chat"}
       </button>
       <div className="session-menu-sep" />
-      {offered.map((b) => (
-        <button key={b.id} role="menuitem" onClick={() => onPick(b.id, null, models === "incognito")}>
+      {(models === "voice" ? talking : offered).map((b) => (
+        <button key={b.id} role="menuitem" onClick={() => pick(models, b.id)}>
           <BackendIcon backend={b.id} /> {b.label}
         </button>
       ))}
@@ -102,6 +109,7 @@ export function NewMenu({
     <>
       {kind("chat", <SquarePen />, "Chat")}
       {kind("incognito", <HatGlasses />, "Incognito chat")}
+      {talking.length > 0 && kind("voice", <AudioLines />, "Voice chat")}
     </>
   )
 

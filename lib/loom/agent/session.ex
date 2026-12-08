@@ -222,6 +222,26 @@ defmodule Loom.Agent.Session do
   """
   def tell(id, text), do: GenServer.call(via(id), {:tell, text})
 
+  @doc """
+  A voice call is starting in this agy session (`Loom.Voice.Call`, `pid`):
+  its process is let go of, so only the call's agy has the conversation open,
+  and no message is taken until the call ends (or its process does). Returns
+  what the call opens agy on: `conversation` (nil before the first turn),
+  `cwd`, `model`.
+  """
+  def voice_begin(id, pid), do: GenServer.call(via(id), {:voice_begin, pid})
+
+  @doc "The call's agy started this session's conversation, `conversation`."
+  def voice_conversation(id, conversation),
+    do: GenServer.call(via(id), {:voice_conversation, conversation})
+
+  @doc """
+  The call is over: `lines` (`%{who: "user" | "agent", text: _}`, in order)
+  go into the transcript, as messages that took no turn here.
+  """
+  def voice_end(id, conversation, lines),
+    do: GenServer.call(via(id), {:voice_end, conversation, lines})
+
   @doc "A line from Loom in the conversation, for the user, not the agent."
   def note(id, text), do: GenServer.call(via(id), {:note, text})
 
@@ -324,6 +344,7 @@ defmodule Loom.Agent.Session do
         | backend: backend,
           project_id: project && project.id,
           kind: Keyword.get(opts, :kind),
+          voice: Keyword.get(opts, :voice) == true and backend == :agy,
           employee_id: Keyword.get(opts, :employee),
           model: Keyword.get(opts, :model) || Keyword.get(opts, :kiro_model),
           notice: Keyword.get(opts, :notice),
@@ -492,6 +513,7 @@ defmodule Loom.Agent.Session do
           recap: if(is_binary(meta[:recap]), do: meta[:recap]),
           tidied_at: if(is_integer(meta[:tidied_at]), do: meta[:tidied_at]),
           kind: if(is_binary(meta[:kind]), do: meta[:kind]),
+          voice: meta[:voice] == true,
           employee_id: if(is_binary(meta[:employee_id]), do: meta[:employee_id]),
           flagged_at: if(is_integer(meta[:flagged_at]), do: meta[:flagged_at]),
           flagged_category: if(is_binary(meta[:flagged_category]), do: meta[:flagged_category]),
@@ -640,6 +662,10 @@ defmodule Loom.Agent.Session do
       # nil for a conversation; "dream" for a project's sleep session, which
       # the sidebar keeps out of its lists. See `Loom.Dream`.
       kind: nil,
+      # A voice chat: the page offers a call (`Loom.Voice`). agy only.
+      voice: false,
+      # The call going on, `{pid, monitor}`, or nil. See `voice_begin/2`.
+      call: nil,
       # The virtual employee whose chat or work this is, for "employee_chat"
       # and "employee_work". See `Loom.Employees`.
       employee_id: nil,
@@ -708,6 +734,10 @@ defmodule Loom.Agent.Session do
   # ── Calls ───────────────────────────────────────────────────────────────
 
   @impl true
+  def handle_call({:submit, _text, _opts}, _from, %{call: call} = state) when call != nil do
+    {:reply, {:error, :in_a_call}, state}
+  end
+
   def handle_call({:submit, text, opts}, _from, state) do
     # A resend of a message that did arrive: on a weak connection the first
     # push can land after the client gave up on it, and the user pressing
@@ -832,6 +862,74 @@ defmodule Loom.Agent.Session do
     }
 
     persist_meta(state)
+    {:reply, :ok, state}
+  end
+
+  def handle_call({:voice_begin, _pid}, _from, %{backend: backend} = state)
+      when backend != :agy,
+      do: {:reply, {:error, "only an Antigravity chat can take a call"}, state}
+
+  def handle_call({:voice_begin, _pid}, _from, %{call: call} = state) when call != nil,
+    do: {:reply, {:error, "already in a call"}, state}
+
+  def handle_call({:voice_begin, _pid}, _from, %{status: status} = state) when busy(status),
+    do: {:reply, {:error, "the agent is busy; stop it or wait"}, state}
+
+  def handle_call({:voice_begin, pid}, _from, state) do
+    state = release_backend(state)
+    handle = state.handle
+
+    reply = %{
+      conversation: handle && handle.session_id,
+      cwd: (handle && handle.cwd) || System.user_home!(),
+      model: state.model
+    }
+
+    {:reply, {:ok, reply}, %{state | call: {pid, Process.monitor(pid)}}}
+  end
+
+  # The handle is `Backend.Acp`'s; a call is agy's only.
+  def handle_call({:voice_conversation, conv}, _from, %{handle: %{session_id: nil} = h} = state) do
+    state = %{state | handle: %{h | session_id: conv}}
+    persist_meta(state)
+    {:reply, :ok, state}
+  end
+
+  def handle_call({:voice_conversation, _conv}, _from, state), do: {:reply, :ok, state}
+
+  def handle_call({:voice_end, conv, lines}, _from, state) do
+    state =
+      case state.call do
+        {_pid, ref} -> Process.demonitor(ref, [:flush]) && %{state | call: nil}
+        nil -> state
+      end
+
+    state =
+      case state.handle do
+        %{session_id: nil} = h when is_binary(conv) -> %{state | handle: %{h | session_id: conv}}
+        _ -> state
+      end
+
+    said = said(lines)
+
+    state =
+      Enum.reduce(said, state, fn
+        {"user", text}, state ->
+          emit(state, :user, %{
+            text: text,
+            files: [],
+            origin: "voice",
+            client_msg_id: nil,
+            status: :sent
+          })
+
+        {_, text}, state ->
+          emit(state, :assistant_text, %{block_id: "voice-#{state.seq + 1}", text: text})
+      end)
+
+    state = if said == [], do: state, else: %{state | turns: state.turns + 1}
+    persist_meta(state)
+    announce(state)
     {:reply, :ok, state}
   end
 
@@ -1069,6 +1167,13 @@ defmodule Loom.Agent.Session do
   def handle_info(:refresh_instructions, state), do: {:noreply, state}
 
   def handle_info({:EXIT, _from, _reason}, state), do: {:noreply, state}
+
+  # The call's process ended without saying how it went.
+  def handle_info({:DOWN, ref, :process, _, _}, %{call: {_, ref}} = state) do
+    state = %{state | call: nil}
+    announce(state)
+    {:noreply, state}
+  end
 
   # The first message's project, or the timeout: whichever comes first starts
   # the turn. The other finds the token gone and is dropped.
@@ -1610,6 +1715,16 @@ defmodule Loom.Agent.Session do
     }
   end
 
+  # A call's lines as messages: one speaker's lines in a row are one.
+  defp said(lines) do
+    lines
+    |> Enum.filter(&(is_map(&1) and is_binary(&1[:text]) and &1[:text] != ""))
+    |> Enum.chunk_by(& &1[:who])
+    |> Enum.map(fn [first | _] = run ->
+      {first[:who], Enum.map_join(run, "\n\n", & &1[:text])}
+    end)
+  end
+
   # ── Events ──────────────────────────────────────────────────────────────
 
   defp emit(state, kind, payload) do
@@ -1752,6 +1867,7 @@ defmodule Loom.Agent.Session do
       recap: state.recap,
       tidied_at: state.tidied_at,
       kind: state.kind,
+      voice: state.voice,
       employee_id: state.employee_id,
       flagged_at: state.flagged_at,
       flagged_category: state.flagged_category,
@@ -1883,6 +1999,7 @@ defmodule Loom.Agent.Session do
       recap: state.recap,
       tidied_at: state.tidied_at,
       kind: state.kind,
+      voice: state.voice,
       employee_id: state.employee_id,
       flagged_at: state.flagged_at,
       flagged_category: state.flagged_category,
@@ -1903,6 +2020,7 @@ defmodule Loom.Agent.Session do
       context_tokens: state.context_tokens,
       context_window: state.context_window,
       turns: state.turns,
+      in_call: state.call != nil,
       # Orders summaries: the lobby can deliver one that is older than the
       # list a client just joined with, and `seq` says which is newer.
       seq: state.seq

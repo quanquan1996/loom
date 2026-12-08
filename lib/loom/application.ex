@@ -17,6 +17,9 @@ defmodule Loom.Application do
       Loom.Auth,
       {Registry, keys: :unique, name: Loom.Terminal.Registry},
       {DynamicSupervisor, strategy: :one_for_one, name: Loom.Terminal.SessionSupervisor},
+      # Voice calls in agy sessions; see `Loom.Voice`.
+      {Registry, keys: :unique, name: Loom.Voice.Registry},
+      {DynamicSupervisor, strategy: :one_for_one, name: Loom.Voice.Supervisor},
       Loom.Terminal.Layout,
       # Agent sessions: one GenServer each, plus a shared pool for the tasks
       # they spawn (model requests and tool runs). The tasks live under their

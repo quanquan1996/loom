@@ -63,6 +63,8 @@ import {
 } from "./agent"
 import { getSocket } from "./socket"
 import { itemForAttachment, itemForOutput, itemForPath, type CanvasItem } from "./canvasItems"
+import { inCall, VoiceButton, VoiceCall, VoiceHello } from "./Voice"
+import { useVoice } from "./voice"
 import { BackendIcon } from "./BackendIcon"
 import { useOffered } from "./backends"
 import { formatBytes } from "./format"
@@ -202,6 +204,9 @@ export function Chat({
     },
   )
   const busy = isBusy(transcript)
+  // A voice chat's call (`Voice.tsx`): in place of the composer while it goes on.
+  const voice = useVoice(session.id, session.voice === true)
+  const calling = session.voice === true && inCall(voice)
   const thread = earlier ?? session.earlier ?? []
   // At the end of the transcript, where the newest reply is.
   const [atEnd, setAtEnd] = useState(true)
@@ -407,7 +412,10 @@ export function Chat({
             sessionId={session.id}
             truncatedBefore={transcript.truncatedBefore}
             before={
-              thread.length > 0 && (
+              session.voice && items.length === 0 ? (
+                // Mid-call the page stays empty: the call is in the dock.
+                calling ? <div /> : <VoiceHello v={voice} />
+              ) : thread.length > 0 && (
                 // A fresh one, with nothing said yet, opens on the last.
                 <EarlierDays ids={thread} currentAt={session.created_at} open={session.turns === 0} />
               )
@@ -474,6 +482,15 @@ export function Chat({
 
         <MeetingBar sessionId={session.id} />
         <MeetingDialog />
+        {calling ? (
+          <VoiceCall v={voice} />
+        ) : (
+        <>
+        {session.voice && voice.error && items.length > 0 && (
+          <div className="voice-dock-error" onClick={voice.dismiss}>
+            {voice.error}
+          </div>
+        )}
         <Composer
           // No turn exists while the project is picked, so nothing to stop —
           // and a stop button appearing under the finger that just pressed
@@ -490,7 +507,10 @@ export function Chat({
           text={draft}
           setText={setDraft}
           under={onSwitch && <Grabber onOpen={onSwitch} />}
+          voice={session.voice ? <VoiceButton v={voice} disabled={busy} /> : undefined}
         />
+        </>
+        )}
         </div>
       </OpenSession.Provider>
       </OpenCanvas.Provider>
@@ -1266,6 +1286,7 @@ function ItemView({ item, sessionId, onAnswer, nested }: ItemProps) {
             {item.origin === "dream" && <span className="tag"><Moon /> dream</span>}
             {item.origin === "tidy" && <span className="tag"><Merge /> merged</span>}
             {item.origin === "handoff" && <span className="tag"><Forward /> handed off</span>}
+            {item.origin === "voice" && <span className="tag"><AudioLines /> spoken</span>}
             {item.at && <Clock at={item.at} />}
           </div>
           {item.text.trim() !== "" && !item.pending && <MessageCopy text={item.text} />}
@@ -2095,7 +2116,11 @@ function Composer({
   text,
   setText,
   under,
+  voice,
 }: {
+  // A voice chat's call button, shown in place of send while there is
+  // nothing to send.
+  voice?: ReactNode
   busy: boolean
   interrupted: boolean
   attachments: Attachments
@@ -2339,7 +2364,8 @@ function Composer({
           )}
           {/* While the agent works, an empty box has nothing to send and the
               stop button is the one that matters. */}
-          {!(busy && !sendable) && (
+          {voice && !sendable && !busy && voice}
+          {!(busy && !sendable) && !(voice && !sendable) && (
             <button
               className="composer-btn send"
               onClick={send}

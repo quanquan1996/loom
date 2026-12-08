@@ -412,8 +412,14 @@ function App() {
 
   // Opens at once: the server makes it in the background while the user
   // types, and the first message waits for it. See `createAgentLater`.
-  const create = async (backend: AgentBackend, projectId?: string, incognito?: boolean, model?: string | null) => {
-    const { info: session, made } = createAgentLater(backend, projectId, incognito, model)
+  const create = async (
+    backend: AgentBackend,
+    projectId?: string,
+    incognito?: boolean,
+    model?: string | null,
+    voice?: boolean,
+  ) => {
+    const { info: session, made } = createAgentLater(backend, projectId, incognito, model, voice)
     made.then(upsert, () => {})
     if (projectId) reveal()
     upsert(session)
