@@ -90,6 +90,10 @@ An app is private to you. Its pages are served to a cookie (`loom_app`,
 without it is sent to sign in to Loom and comes back. The API takes the token
 itself, never the cookie.
 
+In Loom an app opens in the main column. The buttons in its head make it
+fill the whole window (remembered per app; Esc or the small button comes
+back) or open it in a window of its own, which is the app's page by itself.
+
 On a phone, open the app's page in the browser and add it to the Home
 Screen: it is then an application of its own, signed in once.
 

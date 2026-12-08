@@ -28,6 +28,8 @@ that ran live. Format after [Keep a Changelog](https://keepachangelog.com/).
   memory are the project's, so a chat there sees what the app sees. Its agents'
   sessions stay out of Recents, search, tidying and Dream, and on Claude Code
   run with only the tools the manifest lists and none of your own settings.
+  An app opens in the main column, can fill the whole window (remembered per
+  app; Esc comes back), or opens in a window of its own.
   On a phone, add the app's page to the Home Screen. See `docs/apps.md`.
 - **The agent knows where you write from.** Before a message, Loom tells the agent
   which browser you use and, by matching public addresses with your online

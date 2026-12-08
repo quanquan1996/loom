@@ -50,3 +50,55 @@
   /* The app paints its own background; until it has, the page's. */
   background: var(--bg);
 }
+
+/* Filling the window: over the sidebar and everything else of Loom's, with
+   only the way back showing. */
+.app-page.full {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+}
+
+.app-page.full .app-head {
+  display: none;
+}
+
+.app-exit {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 10px);
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, #000 45%, transparent);
+  color: #fff;
+  opacity: 0.45;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transition: opacity 0.15s;
+}
+
+.app-exit:hover,
+.app-exit:focus-visible {
+  opacity: 1;
+}
+
+.app-exit svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+/* From the iOS home screen: clear of the status bar, which an iframe cannot
+   measure for itself, and no further — the app fills the screen as it would
+   opened by itself (iOS blurs the top band of either; see theme.css). */
+@media (max-width: 640px) {
+  .ios-app .app-page.full {
+    padding-top: env(safe-area-inset-top);
+  }
+}
