@@ -18,6 +18,17 @@ that ran live. Format after [Keep a Changelog](https://keepachangelog.com/).
 ## [Unreleased]
 
 ### Added
+- **Apps.** Small web applications of your own — a vocabulary trainer, a
+  language course — that Loom serves under `/apps/<id>/`, behind your sign-in,
+  and lists under **Apps** in the sidebar. An app is a directory in a private
+  repository: a manifest, a static frontend and prompts; `loom-app add` installs
+  it and `git pull` updates it. Its pages get data files, one-shot answers from
+  a model, conversations with an agent (any backend), scheduled jobs and your
+  bell through `/apps/loom.js`. An app belongs to a project: its data and
+  memory are the project's, so a chat there sees what the app sees. Its agents'
+  sessions stay out of Recents, search, tidying and Dream, and on Claude Code
+  run with only the tools the manifest lists and none of your own settings.
+  On a phone, add the app's page to the Home Screen. See `docs/apps.md`.
 - **The agent knows where you write from.** Before a message, Loom tells the agent
   which browser you use and, by matching public addresses with your online
   devices, which device you are probably on and whether you are at home (devices

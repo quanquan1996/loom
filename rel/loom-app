@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""loom-app: install, list and remove Loom apps on this host.
+
+  loom-app add ID DIR [--project P_ID | --new-project NAME]
+                        install the app in DIR (it holds loom-app.json) as ID;
+                        again with another DIR, to move an installed one
+  loom-app list         what is installed, with each one's page and directory
+  loom-app remove ID    forget it; its directory, data and sessions stay
+
+An app is updated by changing its directory (git pull): Loom reads it anew
+each time. The address and key are in LOOM_CLI (default ~/.loom/node-cli.json),
+as for loom-node. See the loom-apps skill.
+"""
+import argparse, json, os, sys, urllib.error, urllib.request
+
+
+def endpoint():
+    path = os.environ.get("LOOM_CLI") or os.path.join(
+        os.environ.get("LOOM_HOME") or os.path.expanduser("~/.loom"), "node-cli.json")
+    try:
+        with open(path) as f:
+            e = json.load(f)
+    except OSError as err:
+        sys.exit(f"loom-app: cannot read {path} (is Loom running on this host?): {err}")
+    return e["url"].rstrip("/"), e["key"]
+
+
+def call(method, route, body=None):
+    url, key = endpoint()
+    req = urllib.request.Request(
+        f"{url}/api/appctl/{route}", method=method,
+        data=json.dumps(body).encode() if body is not None else None,
+        headers={"x-loom-key": key, "content-type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as err:
+        try:
+            msg = json.load(err).get("error")
+        except Exception:
+            msg = None
+        sys.exit(f"loom-app: {msg or f'{err.code} {err.reason} from {url} (a Loom without apps?)'}")
+    except urllib.error.URLError as err:
+        sys.exit(f"loom-app: cannot reach Loom at {url}: {err.reason}")
+
+
+def show(a):
+    print(f"{a['id']}  {a['name']}  /apps/{a['id']}/  project {a['project_id']}  {a['dir']}")
+    if a.get("agents"):
+        print("    agents: " + ", ".join(a["agents"]))
+    for j in a.get("jobs") or []:
+        print(f"    job {j['name']}: {j.get('cron')} → {j.get('agent')}"
+              + (f"  (last error: {j['last_error']})" if j.get("last_error") else ""))
+
+
+def main():
+    p = argparse.ArgumentParser(prog="loom-app", description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    add = sub.add_parser("add", help="install an app, or move an installed one")
+    add.add_argument("id")
+    add.add_argument("dir")
+    add.add_argument("--project", help="the id of the project it belongs to")
+    add.add_argument("--new-project", help="make a project of this name for it")
+    sub.add_parser("list", help="what is installed")
+    rm = sub.add_parser("remove", help="forget an app")
+    rm.add_argument("id")
+    a = p.parse_args()
+
+    if a.cmd == "add":
+        body = {"id": a.id, "dir": os.path.abspath(a.dir)}
+        if a.project:
+            body["project"] = a.project
+        elif a.new_project:
+            body["new_project"] = a.new_project
+        show(call("POST", "put", body))
+    elif a.cmd == "list":
+        for app in call("GET", "list")["apps"]:
+            show(app)
+    else:
+        call("POST", "delete", {"id": a.id})
+        print(f"removed {a.id}")
+
+
+if __name__ == "__main__":
+    main()

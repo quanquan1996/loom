@@ -1998,6 +1998,7 @@ body.sidebar-resizing iframe {
   .ios-app .side-column,
   .ios-app .search-panel,
   .ios-app .proj-page,
+  .ios-app .app-page,
   .ios-app .tasks-page {
     padding-top: var(--ios-top);
   }

@@ -428,6 +428,10 @@ defmodule Loom.Agent.Session do
   defp instructions(id, project, {_, "employee_setup"}),
     do: instructions(id, project, nil) <> "\n" <> Loom.Employees.Prompt.setup()
 
+  # An app's agent answers the app's code, not a chat: its own instructions
+  # only (`Loom.Apps`).
+  defp instructions(_id, _project, {_, "app:" <> rest}), do: Loom.Apps.instructions(rest)
+
   defp instructions(id, project, {_, "incognito"}),
     do: instructions(id, project, nil) <> "\n" <> Loom.Agent.Sandbox.instructions()
 

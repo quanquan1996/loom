@@ -17,9 +17,27 @@ defmodule Loom.OneShot do
 
   @doc "The model's reply to `text` under `system`: `{:ok, reply}` or `{:error, reason}`."
   def ask(system, text) do
+    with {:ok, %{"result" => reply}} when is_binary(reply) <- run(system, text) do
+      {:ok, reply}
+    else
+      {:error, reason} -> {:error, reason}
+      other -> {:error, other}
+    end
+  end
+
+  @doc """
+  The same call, for all Claude Code says of it (`result`, `total_cost_usd`,
+  `usage`): `{:ok, map}`. `opts` may name another `:model`, and a `:cwd` whose
+  memory Claude Code then loads — an app's agent (`Loom.Apps`).
+  """
+  def run(system, text, opts \\ []) do
     with {:ok, exe} <- executable(),
-         {out, 0} <- System.cmd(exe, args(system, text), cd: System.tmp_dir!(), env: env()),
-         {:ok, %{"result" => reply}} when is_binary(reply) <- Jason.decode(out) do
+         {out, 0} <-
+           System.cmd(exe, args(system, text, opts[:model] || "haiku"),
+             cd: opts[:cwd] || System.tmp_dir!(),
+             env: env()
+           ),
+         {:ok, %{} = reply} <- Jason.decode(out) do
       {:ok, reply}
     else
       {:error, reason} -> {:error, reason}
@@ -29,11 +47,11 @@ defmodule Loom.OneShot do
     error -> {:error, error}
   end
 
-  defp args(system, text) do
+  defp args(system, text, model) do
     [
       "-p",
       "--model",
-      "haiku",
+      model,
       "--no-session-persistence",
       "--tools",
       "",
@@ -65,13 +83,14 @@ defmodule Loom.OneShot do
   # to the environment.
   @doc false
   def env do
+    # Settings win, as they do in Claude Code itself.
     keep = Map.merge(Loom.ChildEnv.map(), settings_env())
     drop = for {key, _} <- System.get_env(), not Map.has_key?(keep, key), do: {key, nil}
     Enum.to_list(keep) ++ drop
   end
 
-  # Settings win, as they do in Claude Code itself.
-  defp settings_env do
+  @doc "The `env` of Claude Code's user settings, where a Bedrock login is."
+  def settings_env do
     dir = System.get_env("CLAUDE_CONFIG_DIR") || Path.expand("~/.claude")
 
     with {:ok, body} <- File.read(Path.join(dir, "settings.json")),

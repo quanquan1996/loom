@@ -47,7 +47,7 @@ defmodule LoomWeb.LobbyChannel do
     # everything twice; see `LoomWeb.AgentChannel`).
     {:ok,
      %{
-       sessions: Agent.list_sessions(),
+       sessions: Enum.reject(Agent.list_sessions(), &app_session?/1),
        nodes: Loom.Nodes.list(),
        projects: Enum.map(Loom.Projects.list(), &Loom.Projects.view/1),
        employees: Loom.Employees.list(),
@@ -66,7 +66,7 @@ defmodule LoomWeb.LobbyChannel do
 
   @impl true
   def handle_info({:agent_summary, summary}, socket) do
-    push(socket, "session", summary)
+    unless app_session?(summary), do: push(socket, "session", summary)
     {:noreply, socket}
   end
 
@@ -119,4 +119,8 @@ defmodule LoomWeb.LobbyChannel do
     push(socket, "project_removed", %{id: id})
     {:noreply, socket}
   end
+  # An app's sessions (`Loom.Apps`) are its own to list: hundreds of them, and
+  # none the sidebar shows.
+  defp app_session?(%{kind: "app:" <> _}), do: true
+  defp app_session?(_summary), do: false
 end

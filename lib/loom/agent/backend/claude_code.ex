@@ -121,9 +121,7 @@ defmodule Loom.Agent.Backend.ClaudeCode do
     "stream-json",
     "--output-format",
     "stream-json",
-    "--include-partial-messages",
-    "--setting-sources",
-    "user"
+    "--include-partial-messages"
   ]
 
   # Interrupt and teardown both kill; this is how long we give the tree to
@@ -255,6 +253,7 @@ defmodule Loom.Agent.Backend.ClaudeCode do
   defp spawn_process(handle) do
     args =
       @base_args ++
+        Loom.Agent.Guard.claude_sources(handle.loom_id) ++
         model_args(handle) ++
         effort_args(handle) ++
         fallback_args() ++
@@ -346,7 +345,7 @@ defmodule Loom.Agent.Backend.ClaudeCode do
 
   defp instruction_args(_handle), do: []
 
-  # The permission mode, and for a virtual employee its rules: the hook on a
+  # The permission mode, and for a virtual employee or an app's agent its rules: the hook on a
   # workstation, Claude Code's own permissions when it is given some
   # (`Loom.Agent.Guard.claude_args/1`). Last, as `--allowedTools` and the like
   # take every argument up to the next flag.

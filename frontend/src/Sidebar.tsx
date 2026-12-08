@@ -1,4 +1,5 @@
 import {
+  AppWindow,
   Bell,
   BellOff,
   Check,
@@ -12,6 +13,7 @@ import {
   HatGlasses,
   Keyboard,
   KeyboardOff,
+  LayoutGrid,
   MonitorSmartphone,
   MoreHorizontal,
   PanelLeft,
@@ -24,7 +26,7 @@ import {
   X,
 } from "lucide-react"
 import { useEffect, useState, type MouseEvent } from "react"
-import type { AgentBackend, AgentInfo, Device, Employee, Notice, Project } from "./api"
+import type { AgentBackend, AgentInfo, Device, Employee, LoomApp, Notice, Project } from "./api"
 import { isOwnChat } from "./api"
 import { Avatar, BudgetRing, short, STATUS, StatusIcon } from "./Employees"
 import { BellButton } from "./Notices"
@@ -47,10 +49,11 @@ export const SESSIONS_SECTION = "section:sessions"
 export const WORKING_SECTION = "section:working"
 export const PINNED_SECTION = "section:pinned"
 export const EMPLOYEES_SECTION = "section:employees"
+export const APPS_SECTION = "section:apps"
 // The foot's switches: a list, or folded to a row of their icons.
 export const FOOT_SECTION = "section:foot"
 
-const OPEN_AT_FIRST = [WORKING_SECTION, SESSIONS_SECTION, PINNED_SECTION, EMPLOYEES_SECTION, FOOT_SECTION]
+const OPEN_AT_FIRST = [WORKING_SECTION, SESSIONS_SECTION, PINNED_SECTION, EMPLOYEES_SECTION, APPS_SECTION, FOOT_SECTION]
 export const isOpen = (toggled: Set<string>, key: string) =>
   OPEN_AT_FIRST.includes(key) ? !toggled.has(key) : toggled.has(key)
 
@@ -129,6 +132,10 @@ type Props = {
   // The Tasks page, and whether it is the one showing.
   tasksOpen: boolean
   onOpenTasks: () => void
+  // The user's own apps, each a page, and the one showing.
+  apps: LoomApp[]
+  openAppId: string | null
+  onOpenApp: (id: string) => void
   devices: Device[]
   onUpsertDevice: (device: Device) => void
   onOpenDesktop: (device: Device) => void
@@ -182,6 +189,9 @@ export function Sidebar({
   openProjectId,
   tasksOpen,
   onOpenTasks,
+  apps,
+  openAppId,
+  onOpenApp,
   devices,
   onUpsertDevice,
   onOpenDesktop,
@@ -446,6 +456,37 @@ export function Sidebar({
               <span className="session-label">Hire an employee</span>
             </button>
           </div>
+        )}
+
+        {/* The user's own apps: there once one is installed (`loom-app add`). */}
+        {apps.length > 0 && (
+          <>
+            <div
+              className={"nav-item" + (open(APPS_SECTION) ? " open" : "")}
+              role="button"
+              aria-expanded={open(APPS_SECTION)}
+              onClick={() => onToggle(APPS_SECTION)}
+            >
+              <LayoutGrid className="nav-icon" />
+              <span className="nav-label">Apps</span>
+              <ChevronRight className="nav-chevron" />
+            </div>
+            {open(APPS_SECTION) && (
+              <div className="nav-children">
+                {apps.map((app) => (
+                  <div
+                    key={app.id}
+                    className={"project-row" + (app.id === openAppId ? " current" : "")}
+                    onClick={() => onOpenApp(app.id)}
+                    title={app.description ?? app.name}
+                  >
+                    <AppWindow className="project-icon" />
+                    <span className="session-label">{app.name}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
         )}
 
         {/* Another top-level entry: a page of its own, not a list. */}

@@ -148,6 +148,26 @@ defmodule LoomWeb.Router do
     patch "/todos/:id", NoticeController, :update_todo
     delete "/todos/:id", NoticeController, :delete_todo
 
+    # The user's own apps: what the sidebar lists and what an app's page asks
+    # for. See `LoomWeb.AppController`.
+    get "/apps", AppController, :index
+    post "/apps/cookie", AppWebController, :cookie
+    get "/apps/:id/me", AppController, :me
+    get "/apps/:id/files", AppController, :files
+    get "/apps/:id/files/*path", AppController, :file
+    put "/apps/:id/files/*path", AppController, :put_file
+    delete "/apps/:id/files/*path", AppController, :delete_file
+    post "/apps/:id/ask", AppController, :ask
+    get "/apps/:id/sessions", AppController, :sessions
+    post "/apps/:id/sessions", AppController, :create_session
+    get "/apps/:id/sessions/:sid", AppController, :session
+    post "/apps/:id/sessions/:sid/messages", AppController, :message
+    post "/apps/:id/sessions/:sid/stop", AppController, :stop
+    delete "/apps/:id/sessions/:sid", AppController, :delete_session
+    post "/apps/:id/jobs/:name/run", AppController, :run_job
+    post "/apps/:id/notify", AppController, :notify
+    get "/apps/:id/events", AppController, :events
+
     get "/push", PushController, :show
     post "/push/subscriptions", PushController, :create
     delete "/push/subscriptions", PushController, :delete
@@ -239,6 +259,23 @@ defmodule LoomWeb.Router do
   # The same, for a project's workspace on the project page.
   scope "/project-files", LoomWeb do
     get "/:id/:token/*path", CanvasController, :project_file
+  end
+
+  # An app's own pages. A cookie is the credential; see `LoomWeb.AppWebController`.
+  scope "/apps", LoomWeb do
+    get "/loom.js", AppWebController, :sdk
+    get "/:id", AppWebController, :root
+    get "/:id/*path", AppWebController, :show
+  end
+
+  # `loom-app`, which installs and lists apps from a shell on this host. Same
+  # key as `loom-node`.
+  scope "/api/appctl", LoomWeb do
+    pipe_through :node_cli
+
+    get "/list", AppCtlController, :list
+    post "/put", AppCtlController, :put
+    post "/delete", AppCtlController, :delete
   end
 
   scope "/", LoomWeb do

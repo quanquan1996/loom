@@ -288,6 +288,9 @@ defmodule Loom.Dream do
   defp scope_of(%{kind: "employee_" <> _}), do: :employee
   # An incognito session must leave no memory behind: no scope's either.
   defp scope_of(%{kind: "incognito"}), do: :incognito
+  # An app's sessions are its code talking to an agent, hundreds of them: the
+  # agent keeps the project's memory itself (`Loom.Apps`).
+  defp scope_of(%{kind: "app:" <> _}), do: :app
   defp scope_of(%{project_id: id}) when is_binary(id), do: id
   defp scope_of(_session), do: "home"
 

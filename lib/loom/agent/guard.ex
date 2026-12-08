@@ -63,6 +63,12 @@ defmodule Loom.Agent.Guard do
   (`mcp__server__tool`, or `mcp__server` for all of one); with none allowed,
   `--strict-mcp-config` loads no server at all. Every other session runs
   under `bypassPermissions`.
+
+  Also which of Claude Code's configuration is loaded: the user's own (MCP
+  servers, hooks, instructions, skills), or for a `bare` session — an app's
+  agent, `Loom.Apps` — none of it, with the login the user's settings hold
+  passed in `--settings`. The memory of the directory it works in is loaded
+  either way (measured, 2.1.323).
   """
   def claude_args(session_id) do
     rules = rules(session_id) || %{}
@@ -87,6 +93,12 @@ defmodule Loom.Agent.Guard do
       _ ->
         hook ++ ["--permission-mode", "bypassPermissions"]
     end
+  end
+
+  @doc "Claude Code's `--setting-sources` for a session: none when it is `bare`."
+  def claude_sources(session_id) do
+    bare? = match?(%{"bare" => true}, rules(session_id))
+    ["--setting-sources", if(bare?, do: "", else: "user")]
   end
 
   # `--tools ""` is no tools at all, which is what an empty list means.
@@ -134,6 +146,13 @@ defmodule Loom.Agent.Guard do
     %{}
     |> then(&if(rules["workstation"], do: Map.put(&1, :hooks, hooks()), else: &1))
     |> then(&if(rules["cache_1h"], do: Map.put(&1, :env, @cache_1h_env), else: &1))
+    # A bare session loads no settings, and the login is in the user's.
+    |> then(
+      &if(rules["bare"],
+        do: Map.update(&1, :env, Loom.OneShot.settings_env(), fn e -> Map.merge(Loom.OneShot.settings_env(), e) end),
+        else: &1
+      )
+    )
     |> case do
       empty when map_size(empty) == 0 -> nil
       settings -> Jason.encode!(settings)

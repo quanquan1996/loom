@@ -16,6 +16,7 @@ import { SignInRequest } from "./SignIn"
 import { useSettings } from "./settings"
 import { BACKENDS, refreshBackends, useBackends } from "./backends"
 import { Tasks } from "./Tasks"
+import { AppPage, appNext } from "./Apps"
 import { focused, isOpen, PROJECTS_SECTION, Sidebar, sidebarGroups, sidebarOrder } from "./Sidebar"
 import { ProjectPage, type ProjectTab } from "./ProjectPage"
 import { isDream, scopeOf, Sleep, type SleepTab } from "./Sleep"
@@ -44,6 +45,8 @@ import {
   listSessions,
   onUnauthorized,
   openDream,
+  listApps,
+  type LoomApp,
   readNotice,
   employeeSetup,
   type AgentBackend,
@@ -399,7 +402,28 @@ function App() {
 
   // The main column shows the active session, or the Tasks page or a
   // project's page instead.
-  const [view, setView] = useState<"chat" | "tasks" | "project">("chat")
+  const [view, setView] = useState<"chat" | "tasks" | "project" | "app">("chat")
+  // The user's own apps (`Loom.Apps`), and the one showing. Installed from a
+  // shell, so asked for again whenever the window comes back.
+  const [apps, setApps] = useState<LoomApp[]>([])
+  const [appPage, setAppPage] = useState<string | null>(null)
+  useEffect(() => {
+    if (!authed) return
+    // Signed in on the way to an app's page: on to it.
+    const next = appNext()
+    if (next) return void window.location.replace(next)
+    const load = () => void listApps().then(setApps, () => {})
+    const shown = () => document.visibilityState === "visible" && load()
+    load()
+    document.addEventListener("visibilitychange", shown)
+    return () => document.removeEventListener("visibilitychange", shown)
+  }, [authed])
+  const shownApp = apps.find((a) => a.id === appPage) ?? null
+  const openApp = (id: string) => {
+    setAppPage(id)
+    setView("app")
+    setDrawerOpen(false)
+  }
   const [projectPage, setProjectPage] = useState<string | null>(null)
   // Kept across projects and visits: back from a chat, the tab it was on.
   const [projectTab, setProjectTab] = useState<ProjectTab>("files")
@@ -771,6 +795,9 @@ function App() {
       onOpenProject={openProject}
       openProjectId={view === "project" ? projectPage : null}
       tasksOpen={view === "tasks"}
+      apps={apps}
+      openAppId={view === "app" ? appPage : null}
+      onOpenApp={openApp}
       onOpenTasks={() => {
         setView("tasks")
         setDrawerOpen(false)
@@ -908,6 +935,13 @@ function App() {
               onMove={(id, projectId) => change(id, { project_id: projectId })}
               onArchive={(id, archived) => change(id, { archived })}
               onDelete={remove}
+            />
+          ) : view === "app" && shownApp ? (
+            <AppPage
+              key={shownApp.id}
+              app={shownApp}
+              showSidebarButton={narrow || !sidebarOpen}
+              onToggleSidebar={() => (narrow ? setDrawerOpen(true) : setSidebarOpen(true))}
             />
           ) : view === "tasks" ? (
             <Tasks

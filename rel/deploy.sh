@@ -66,7 +66,7 @@ done
 # loom-session: what they tidy sessions with (the loom-tidy skill);
 # loom-guard: the hook that keeps an employee on its workstation.
 mkdir -p "$HOME/.local/bin"
-for cli in loom-notice loom-session loom-guard; do
+for cli in loom-notice loom-session loom-guard loom-app; do
   cp "rel/$cli" "$HOME/.local/bin/.$cli.new"
   mv "$HOME/.local/bin/.$cli.new" "$HOME/.local/bin/$cli"
 done

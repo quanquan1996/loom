@@ -1,0 +1,52 @@
+/* An app's page (`Apps.tsx`): a head like the Tasks page's over the app itself. */
+
+.app-page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--ui);
+}
+
+.app-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--head-h);
+  padding: 0 14px;
+  box-sizing: border-box;
+}
+
+.app-head h1 {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.app-head .tasks-round svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.app-head-actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+.app-frame {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  /* The app paints its own background; until it has, the page's. */
+  background: var(--bg);
+}

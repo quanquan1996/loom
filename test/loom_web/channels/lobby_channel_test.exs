@@ -47,6 +47,17 @@ defmodule LoomWeb.LobbyChannelTest do
     assert is_integer(seq)
   end
 
+  test "an app's sessions are neither in the list nor pushed", %{id: id} do
+    {:ok, _pid} = Agent.start_session("a_app_one", backend: :claude_code, kind: "app:vocab:tutor")
+    {:ok, reply, _socket} = join_lobby()
+    assert Enum.map(reply.sessions, & &1.id) == [id]
+
+    {:ok, _pid} = Agent.start_session("a_app_two", backend: :claude_code, kind: "app:vocab:tutor")
+    {:ok, _pid} = Agent.start_session("a_plain", backend: :claude_code)
+    assert_push "session", %{id: "a_plain"}
+    refute_push "session", %{id: "a_app_two"}
+  end
+
   test "a device says which session it is showing, for notifications" do
     {:ok, _reply, socket} = join_lobby()
     push(socket, "watching", %{"endpoint" => "https://push.example/lobby", "session" => "a_1"})

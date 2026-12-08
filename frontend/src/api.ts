@@ -1259,6 +1259,13 @@ export type Project = {
   workspace: string
 }
 
+/** One of the user's own apps (`Loom.Apps`), served under `/apps/<id>/`. */
+export type LoomApp = { id: string; name: string; description: string | null; icon: string | null; project_id: string }
+
+export async function listApps(): Promise<LoomApp[]> {
+  return (await apiCall<{ apps: LoomApp[] }>("/api/apps", { method: "GET" })).apps
+}
+
 export function createProject(attrs: { name: string; instructions?: string }): Promise<Project> {
   return apiCall("/api/projects", { method: "POST", body: JSON.stringify(attrs) })
 }
