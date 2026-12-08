@@ -119,6 +119,7 @@ defmodule LoomWeb.Router do
     get "/backends", BackendsController, :show
     put "/backends", BackendsController, :update
     get "/backends/:kind/usage", BackendsController, :usage
+    get "/backends/:kind/models", BackendsController, :models
     get "/p2p", P2PController, :show
     put "/p2p", P2PController, :update
     get "/tunnels", TunnelController, :index

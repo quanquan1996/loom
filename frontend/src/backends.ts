@@ -120,3 +120,52 @@ export async function fetchUsage(id: AgentBackend): Promise<Usage> {
   }
   return body
 }
+
+/** A model as the CLI lists it: `GET /api/backends/:kind/models`. */
+export type CliModel = { id: string; name: string | null }
+
+const MODELS_KEY = "loom_backend_models"
+const MODELS_EVERY_MS = 10 * 60_000
+
+function cachedModels(): Partial<Record<AgentBackend, CliModel[]>> {
+  try {
+    return JSON.parse(localStorage.getItem(MODELS_KEY) ?? "{}") ?? {}
+  } catch {
+    return {}
+  }
+}
+
+let cliModels = cachedModels()
+const asked: Partial<Record<AgentBackend, number>> = {}
+const modelListeners = new Set<() => void>()
+
+/**
+ * Ask the CLI which models it has now (a second or two), at most every ten
+ * minutes per CLI. Quiet on failure, and for a CLI that lists none: the last
+ * answer, or the built-in `MODELS`, stands.
+ */
+export async function refreshModels(id: AgentBackend) {
+  if (Date.now() - (asked[id] ?? 0) < MODELS_EVERY_MS) return
+  asked[id] = Date.now()
+  try {
+    const res = await fetch(`/api/backends/${id}/models`, { headers: authHeaders() })
+    const body = res.ok ? await res.json() : null
+    if (!Array.isArray(body?.models) || body.models.length === 0) return
+    cliModels = { ...cliModels, [id]: body.models }
+    localStorage.setItem(MODELS_KEY, JSON.stringify(cliModels))
+    for (const l of modelListeners) l()
+  } catch {
+    // Offline or storage full: what is shown stands.
+  }
+}
+
+/** The CLI's own list, as last fetched; null before it ever answered. */
+export function useCliModels(id: AgentBackend): CliModel[] | null {
+  return useSyncExternalStore(
+    (l) => {
+      modelListeners.add(l)
+      return () => modelListeners.delete(l)
+    },
+    () => cliModels[id] ?? null,
+  )
+}
