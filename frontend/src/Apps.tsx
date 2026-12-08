@@ -5,7 +5,8 @@ import "./Apps.css"
 
 /**
  * Where a sign-in was headed, when an app's page sent the browser here to
- * sign in (`?next=/apps/<id>/…`; see `LoomWeb.AppWebController`). Only an
+ * sign in (`/apps/<id>/_signin?next=/apps/<id>/…`: Loom's shell at an address
+ * of the app's; see `LoomWeb.AppWebController`). Only an
  * app's page on this origin, never anywhere a link could point.
  */
 export function appNext(): string | null {

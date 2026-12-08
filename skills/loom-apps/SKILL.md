@@ -51,9 +51,14 @@ there is nothing to restart. The user reloads the page.
 - **Give an agent the fewest tools that do the job.** `[]` for a grader;
   `["Read"]` to read the data; `["Read", "Write"]` to write it. File tools
   are held to the project's workspace.
-- **The page is a phone app first**: viewport meta, safe-area padding, a
-  `manifest.webmanifest` with `"display": "standalone"` and `"scope": "./"`,
-  and relative URLs throughout, so it can be added to the Home Screen.
+- **The page is a phone app first**: viewport meta, safe-area padding, and
+  relative URLs throughout. To be installable (Home Screen on a phone,
+  "Install" on a desktop) it needs a `manifest.webmanifest` with
+  `"display": "standalone"`, `"scope": "./"`, `"start_url": "./"` and PNG
+  icons named `icon-192.png` and `icon-512.png`, plus
+  `<link rel="apple-touch-icon" href="icon-180.png">` — iOS takes no SVG. Loom
+  serves the manifest and `icon*` files without the sign-in cookie, as the
+  installing browser asks for them that way; nothing else. Copy `demo/`.
 - **Data and memory are the project's.** A chat in the app's project sees the
   same `data/` files and the same memory as the app's agents do — say so when
   the user asks where their progress is.

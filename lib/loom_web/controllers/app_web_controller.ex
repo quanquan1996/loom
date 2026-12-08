@@ -11,7 +11,15 @@ defmodule LoomWeb.AppWebController do
   the token the usual way, sets it. Without a good cookie, a page request gets
   a small page of Loom's own that makes that call with the token Loom's
   frontend keeps in `localStorage` and reloads — or, with no token there,
-  sends the browser to sign in at `/` and come back. Anything else gets a 401.
+  sends the browser to sign in and come back. Anything else gets a 401 —
+  but the web manifest and the icons, which a browser installing the app asks
+  for without cookies (`public?/1`).
+
+  Signing in happens at `/apps/<id>/_signin`, which is Loom's own shell under
+  the app's address rather than at `/`: an app added to a Home Screen is an
+  application whose scope is its own directory, and a phone opens anything
+  outside that in a browser sheet with a storage of its own — the token would
+  be kept there, and the app would ask again for ever.
 
   The cookie is never accepted by the API itself, so another site cannot ride
   on it.
@@ -67,24 +75,49 @@ defmodule LoomWeb.AppWebController do
     page? = parts == [] or Path.extname(List.last(parts)) in ["", ".html"]
 
     cond do
+      # Signing in, at an address of the app's own: Loom's shell, which asks
+      # for the password and then goes on to `next`. See the moduledoc.
+      parts == ["_signin"] ->
+        LoomWeb.SpaController.index(conn, params)
+
       not signed_in?(conn) and page? ->
         gate(conn)
+
+      public?(parts) ->
+        serve(conn, id, rel, false)
 
       not signed_in?(conn) ->
         conn |> put_resp_content_type("text/plain") |> send_resp(401, "unauthorized")
 
       true ->
-        with {:ok, app} <- Apps.get(id),
-             {:ok, path} <- file(app, rel, page?) do
-          conn
-          |> put_resp_content_type(MIME.from_path(path), nil)
-          # An app is updated by `git pull`: always ask, answered 304 when unchanged.
-          |> put_resp_header("cache-control", "no-cache")
-          |> fresh_or_send(path)
-        else
-          _ -> conn |> put_resp_content_type("text/plain") |> send_resp(404, "not found")
-        end
+        serve(conn, id, rel, page?)
     end
+  end
+
+  defp serve(conn, id, rel, page?) do
+    with {:ok, app} <- Apps.get(id),
+         {:ok, path} <- file(app, rel, page?) do
+      conn
+      |> put_resp_content_type(MIME.from_path(path), nil)
+      # An app is updated by `git pull`: always ask, answered 304 when unchanged.
+      |> put_resp_header("cache-control", "no-cache")
+      |> fresh_or_send(path)
+    else
+      _ -> conn |> put_resp_content_type("text/plain") |> send_resp(404, "not found")
+    end
+  end
+
+  # What a browser fetches without the cookie when it installs the app: the
+  # web manifest and the icons (`icon*`, `apple-touch-icon*`, `favicon*`).
+  # A name and a picture, which the installed app shows on the screen anyway.
+  defp public?([]), do: false
+
+  defp public?(parts) do
+    name = List.last(parts)
+    ext = Path.extname(name)
+
+    ext == ".webmanifest" or
+      (ext in ~w(.png .svg .ico) and Regex.match?(~r/\A(icon|apple-touch-icon|favicon)/, name))
   end
 
   # A page the app's own router names falls back to its shell.
@@ -122,15 +155,17 @@ defmodule LoomWeb.AppWebController do
   <script>
   (async () => {
     const here = location.pathname + location.search + location.hash
-    const signIn = () => location.replace("/?next=" + encodeURIComponent(here))
+    const signIn = () => location.replace(location.pathname.split("/").slice(0, 3).join("/") + "/_signin?next=" + encodeURIComponent(here))
     const token = localStorage.getItem("loom_token")
     if (!token) return signIn()
-    // Once per tab: a cookie the browser will not keep must not loop.
-    if (sessionStorage.getItem("loom_app_gate") === here) {
+    // A cookie the browser will not keep must not loop: twice within ten
+    // seconds is that, and later is the cookie having run out.
+    const last = Number(sessionStorage.getItem("loom_app_gate") || 0)
+    if (Date.now() - last < 10000) {
       document.getElementById("m").textContent = "Could not open the app: this browser is not keeping Loom's cookie."
       return
     }
-    sessionStorage.setItem("loom_app_gate", here)
+    sessionStorage.setItem("loom_app_gate", String(Date.now()))
     const res = await fetch("/api/apps/cookie", { method: "POST", headers: { authorization: "Bearer " + token } }).catch(() => null)
     if (res && res.ok) return location.reload()
     if (res && res.status === 401) { localStorage.removeItem("loom_token"); return signIn() }

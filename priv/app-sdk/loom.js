@@ -22,7 +22,8 @@
 
   const signIn = () => {
     const here = location.pathname + location.search + location.hash
-    location.replace("/?next=" + encodeURIComponent(here))
+    // Under the app's own address, so an installed app stays in its window.
+    location.replace(`/apps/${app}/_signin?next=` + encodeURIComponent(here))
   }
 
   async function call(method, path, body, headers = {}) {

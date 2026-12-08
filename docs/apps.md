@@ -87,15 +87,23 @@ The same over HTTP, under `/api/apps/<id>/`, with Loom's bearer token: see
 
 An app is private to you. Its pages are served to a cookie (`loom_app`,
 `Path=/apps`, `HttpOnly`) that only Loom's own token can buy; a browser
-without it is sent to sign in to Loom and comes back. The API takes the token
-itself, never the cookie.
+without it is sent to sign in to Loom and comes back. The sign-in page is
+shown under the app's own address (`/apps/<id>/_signin`), so an installed app
+signs in inside its own window. The API takes the token
+itself, never the cookie. Only the web manifest and files named `icon*`,
+`apple-touch-icon*` or `favicon*` are served without it: a browser installing
+the app fetches those without cookies.
 
 In Loom an app opens in the main column. The buttons in its head make it
 fill the whole window (remembered per app; Esc or the small button comes
 back) or open it in a window of its own, which is the app's page by itself.
 
-On a phone, open the app's page in the browser and add it to the Home
-Screen: it is then an application of its own, signed in once.
+An app can be installed as an application of its own: on a phone, open its
+page in the browser and add it to the Home Screen; on a desktop, open it in
+its own window and use the browser's "Install" (Edge: Apps → Install this site
+as an app). Give it a `manifest.webmanifest` with `"scope": "./"`,
+`"start_url": "./"`, `"display": "standalone"` and an icon. It signs in once;
+after that the sign-in lasts as Loom's does (30 days without use).
 
 ## What an app is trusted with
 

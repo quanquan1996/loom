@@ -149,9 +149,22 @@ defmodule LoomWeb.AppControllerTest do
     test "ask a browser without the cookie to fetch it, and anything else to go away" do
       page = build_conn() |> get("/apps/vocab/")
       assert html_response(page, 200) =~ "/api/apps/cookie"
+      assert html_response(page, 200) =~ "_signin?next="
       refute html_response(page, 200) =~ "vocab</h1>"
       assert build_conn() |> get("/apps/vocab/img/a.svg") |> response(401)
       assert build_conn() |> get("/apps/vocab") |> redirected_to() == "/apps/vocab/"
+      # Signing in is Loom's shell at the app's own address, not the gate again.
+      refute (build_conn() |> get("/apps/vocab/_signin")).resp_body =~ "/api/apps/cookie"
+    end
+
+    test "give the manifest and the icons to a browser installing the app", %{dir: dir} do
+      File.write!(Path.join(dir, "web/manifest.webmanifest"), ~s({"name":"Vocab"}))
+      File.write!(Path.join(dir, "web/icon-192.png"), "png")
+      File.write!(Path.join(dir, "web/secret.png"), "png")
+      assert build_conn() |> get("/apps/vocab/manifest.webmanifest") |> response(200) =~ "Vocab"
+      assert build_conn() |> get("/apps/vocab/icon-192.png") |> response(200) == "png"
+      assert build_conn() |> get("/apps/vocab/secret.png") |> response(401)
+      assert build_conn() |> get("/apps/vocab/icon-none.png") |> response(404)
     end
 
     test "are served to the cookie the token buys", %{conn: conn, token: token} do
