@@ -68,6 +68,11 @@ there is nothing to restart. The user reloads the page.
   empty app). Load the page's own JS and CSS from `index.html` with a
   version query (`app.js?v=` + `Date.now()`), and change data paths only
   together with that.
+- **Offline and light on data**: copy 词汇宝's `web/sw.js` (network first
+  with the cached ETag for the code, cached copy offline; big static files
+  checked by ETag, so unchanged costs a 304; immutable media cache first).
+  Copy the server's state into `localStorage` on every open, not only on
+  save, or the app opens empty offline.
 - **An empty or unreadable state overwrites nothing shared.** A page that
   could not read its data must not book reminders, rewrite the summary or
   save over the server's copy: wait until it has real state.
