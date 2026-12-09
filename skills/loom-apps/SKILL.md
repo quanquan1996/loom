@@ -63,6 +63,14 @@ there is nothing to restart. The user reloads the page.
   `<link rel="apple-touch-icon" href="icon-180.png">` — iOS takes no SVG. Loom
   serves the manifest and `icon*` files without the sign-in cookie, as the
   installing browser asks for them that way; nothing else. Copy `cihuibao/web/`'s manifest and icons.
+- **A Home Screen app on iOS runs the code it cached**, `no-cache` or not
+  (2026-12-09: after a data move it kept reading the old path and showed an
+  empty app). Load the page's own JS and CSS from `index.html` with a
+  version query (`app.js?v=` + `Date.now()`), and change data paths only
+  together with that.
+- **An empty or unreadable state overwrites nothing shared.** A page that
+  could not read its data must not book reminders, rewrite the summary or
+  save over the server's copy: wait until it has real state.
 - **Data and memory are the project's.** Every app goes into the one apps
   project (`应用`, `loom-app add <id> <dir> --project <its id>`), with its
   own folder there named by the manifest's `data` (`"data": "词汇宝"`). That
