@@ -24,6 +24,7 @@ of an update.
   "name": "Vocabulary",
   "description": "Ten interview words a day",
   "web": "web",
+  "data": "Vocabulary",
   "utc_offset": 480,
   "agents": {
     "grader": { "backend": "claude", "model": "claude-haiku-5-5", "tools": [], "prompt": "agent/grader.md" },
@@ -40,6 +41,7 @@ of an update.
 | --- | --- |
 | `name`, `description` | Shown in the sidebar and the page's head. |
 | `web` | The frontend's directory, `web` by default. |
+| `data` | The folder of the project's workspace the app's data is in: one plain name (`词汇宝`); `data` by default. |
 | `utc_offset` | Minutes east of UTC that job times are read in; UTC by default. A job may carry its own. |
 | `agents.<name>.backend` | `claude` (the default), `codex`, `kiro`, `codebuddy`, `grok` — one Loom has switched on. |
 | `agents.<name>.model` | The model, in full. `ask_model` names another for `ask`, which otherwise uses this one, or Haiku. |
@@ -88,9 +90,19 @@ model is asked and no job runs.
 
 ## Where things are
 
-- **Data** is `data/` in the workspace of the app's project. Pages read and
-  write it through `loom.files`; agents work in the workspace and write there
-  directly. A chat you open in that project sees the same files.
+- **Data** is the app's folder in the workspace of its project (the
+  manifest's `data`; `data/` without one). Pages read and write it through
+  `loom.files`, with paths inside that folder; agents work in the workspace
+  and write there directly. A chat you open in that project sees the same
+  files.
+- **Its top is for an AI to read**: a `README.md` saying what the app is and
+  what each file means, and a summary the page rewrites as things change
+  (`进度.md`: where the user is, what is next). The page's own files go
+  below, in `data/` (`data/state.json`, `data/log/…`). A chat asked about the
+  app reads one short file, not the app's internals.
+- **One project for the apps.** Install every app into the same project
+  (`应用`), each with its own folder there, so the apps' data stays out of
+  the projects the user works in.
 - **Memory** is the project's too: on Claude Code an app's agent loads and
   keeps the memory of that workspace, the same one a chat in the project has.
 - **Sessions** an app starts are Loom sessions of a kind of their own

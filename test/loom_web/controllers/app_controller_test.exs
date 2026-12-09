@@ -145,6 +145,36 @@ defmodule LoomWeb.AppControllerTest do
     end
   end
 
+  describe "the data folder" do
+    test "is the one the manifest names, or data/ when the name is not a plain one", %{
+      conn: conn,
+      app: app,
+      dir: dir,
+      project: project
+    } do
+      manifest = Path.join(dir, "loom-app.json")
+      base = manifest |> File.read!() |> Jason.decode!()
+      workspace = Projects.workspace(project)
+
+      File.write!(manifest, Jason.encode!(Map.put(base, "data", "词汇宝")))
+      assert conn |> put("/api/apps/vocab/files/data/state.json", %{day: 1}) |> json_response(200)
+
+      assert conn
+             |> put_req_header("content-type", "text/markdown")
+             |> put("/api/apps/vocab/files/进度.md", "# 进度")
+             |> response(200)
+
+      assert File.read!(Path.join(workspace, "词汇宝/data/state.json")) =~ "day"
+      assert File.exists?(Path.join(workspace, "词汇宝/进度.md"))
+      assert {:ok, Path.join(workspace, "词汇宝")} == Apps.data_dir(app)
+
+      for bad <- ["../out", ".hidden", "a/b", "..", "", 7] do
+        File.write!(manifest, Jason.encode!(Map.put(base, "data", bad)))
+        assert {:ok, Path.join(workspace, "data")} == Apps.data_dir(app)
+      end
+    end
+  end
+
   describe "the app's pages" do
     test "ask a browser without the cookie to fetch it, and anything else to go away" do
       page = build_conn() |> get("/apps/vocab/")

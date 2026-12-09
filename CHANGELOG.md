@@ -34,6 +34,10 @@ that ran live. Format after [Keep a Changelog](https://keepachangelog.com/).
   turns into a card and a notification on time without asking a model: a
   daily reminder whose numbers the page worked out. A tap opens the app; the
   tab also shows what each app has coming up.
+- **An app's own folder.** The manifest's `data` names the folder of the
+  project's workspace an app keeps its data in (`词汇宝/`; `data/` without
+  one). By convention its top is for an AI to read — a README and a summary
+  the page keeps current — and the page's own files sit below, in `data/`.
   An app opens in the main column, can fill the whole window (remembered per
   app; Esc comes back), or opens in a window of its own.
   On a phone, add the app's page to the Home Screen. See `docs/apps.md`.

@@ -25,8 +25,7 @@ where it is if you do not know; do not start a second one.
 
 ## Install and update
 
-    loom-app add <id> <dir> --new-project "<name>"     first time
-    loom-app add <id> <dir> --project p_…              into a project that exists
+    loom-app add <id> <dir> --project <应用's id>       every app, into the one apps project
     loom-app list
     loom-app remove <id>
 
@@ -63,10 +62,15 @@ there is nothing to restart. The user reloads the page.
   icons named `icon-192.png` and `icon-512.png`, plus
   `<link rel="apple-touch-icon" href="icon-180.png">` — iOS takes no SVG. Loom
   serves the manifest and `icon*` files without the sign-in cookie, as the
-  installing browser asks for them that way; nothing else. Copy `demo/`.
-- **Data and memory are the project's.** A chat in the app's project sees the
-  same `data/` files and the same memory as the app's agents do — say so when
-  the user asks where their progress is.
+  installing browser asks for them that way; nothing else. Copy `cihuibao/web/`'s manifest and icons.
+- **Data and memory are the project's.** Every app goes into the one apps
+  project (`应用`, `loom-app add <id> <dir> --project <its id>`), with its
+  own folder there named by the manifest's `data` (`"data": "词汇宝"`). That
+  folder's top is for an AI: `README.md` (what the app is, what each file
+  means) and a summary the page rewrites as it saves (`进度.md`); the page's
+  raw files go in `data/` below it. A chat in that project sees the same
+  files and memory as the app's agents — say so when the user asks where
+  their progress is.
 
 ## Check it
 

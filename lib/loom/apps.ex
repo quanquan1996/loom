@@ -196,13 +196,35 @@ defmodule Loom.Apps do
 
   # ── Data ──────────────────────────────────────────────────────────────────
 
-  @doc "The directory an app's data is in: `data/` of its project's workspace."
+  @doc """
+  The directory an app's data is in: the folder of its project's workspace
+  that the manifest's `data` names (one plain name, `词汇宝`), `data/` without
+  one. The convention for what goes in it (`docs/apps.md`): at its top, what
+  an AI reads — a README and a summary the page keeps up to date; the
+  page's own files below, in `data/`.
+  """
   def data_dir(app) do
     with {:ok, project} <- Loom.Projects.get(app.project_id) do
-      {:ok, Path.join(Loom.Projects.workspace(project), "data")}
+      {:ok, Path.join(Loom.Projects.workspace(project), data_folder(app))}
     else
       _ -> {:error, "the app's project is gone"}
     end
+  end
+
+  defp data_folder(app) do
+    case manifest(app) do
+      {:ok, %{"data" => name}} when is_binary(name) ->
+        if plain_name?(name), do: name, else: "data"
+
+      _ ->
+        "data"
+    end
+  end
+
+  # One folder name: no path, nothing hidden, no control characters.
+  defp plain_name?(name) do
+    byte_size(name) in 1..128 and String.valid?(name) and not String.starts_with?(name, ".") and
+      not String.contains?(name, ["/", "\\"]) and not String.match?(name, ~r/[\x00-\x1f]/)
   end
 
   @doc "Every data file under `prefix`: `%{path:, size:, mtime:}`, at most #{@max_listed}."
