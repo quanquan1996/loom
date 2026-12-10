@@ -1,0 +1,563 @@
+import { useEffect, useRef, useState } from "react"
+import { ArrowRightToLine, ChevronLeft, CornerDownLeft, Delete, Keyboard, Maximize, Minimize, RefreshCw, Send, X } from "lucide-react"
+import { getToken } from "./api"
+import type { DesktopTarget } from "./Browser"
+import { lineKind, openDevice, within, RETRY_MS, type DeviceLink } from "./deviceLink"
+import { reportVia, type Via } from "./deviceVia"
+import { p2pOn, refreshP2p, subscribeP2p } from "./p2p"
+
+// The screen's messages, both ways: one byte of type, four of length
+// (big-endian), the payload. After upstream's loom-mac-screen (Wire.swift),
+// with the clipboard added.
+const CONFIG = 1
+const FRAME = 2
+const ERROR = 3
+const CLIPBOARD = 4
+const INPUT = 10
+const KEYFRAME = 11
+const SETTINGS = 12
+const PASTE = 13
+
+/**
+ * A device's screen as H.264 (loom-mac-screen on a Mac, loom-win-screen on a
+ * Windows PC, each on a port of the device's loopback): decoded by the
+ * browser (WebCodecs) onto a canvas, the mouse and keys sent back as they
+ * happen. The line is `deviceLink.ts`'s: direct when the networks allow,
+ * through loom otherwise, and moved to a direct one found later. The pane
+ * tells the screen which kind it got, which sets the picture's size and rate
+ * there.
+ *
+ * Keys go as positions (KeyboardEvent.code), so the device's own input source
+ * makes the text. A phone has no keys: its text goes as text, from a field.
+ * Cmd/Ctrl+V sends this clipboard's text first; what is copied there lands on
+ * this clipboard.
+ */
+export function Screen({
+  device,
+  narrow,
+  maximized,
+  onToggleMaximized,
+  onClose,
+}: {
+  device: DesktopTarget
+  narrow: boolean
+  maximized: boolean
+  onToggleMaximized: () => void
+  onClose: () => void
+}) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const [state, setState] = useState<"connecting" | "connected" | "closed">("connecting")
+  const [error, setError] = useState<string | null>(null)
+  const [stats, setStats] = useState<{ fps: number; mbps: number } | null>(null)
+  const [via, setVia] = useState<Via | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const [typing, setTyping] = useState(false)
+  const [text, setText] = useState("")
+  const send = useRef<(type: number, body?: object) => void>(() => {})
+
+  useEffect(() => {
+    reportVia(device.id, state === "connected" ? via : null)
+    return () => reportVia(device.id, null)
+  }, [device.id, via, state])
+
+  useEffect(() => {
+    const el = canvas.current
+    if (!el) return
+    const ctx = el.getContext("2d")!
+    const proto = location.protocol === "https:" ? "wss:" : "ws:"
+    const url = `${proto}//${location.host}/devices/${device.id}/forward?token=${encodeURIComponent(getToken() ?? "")}`
+    let gone = false
+    let link: DeviceLink | null = null
+    let channel: WebSocket | RTCDataChannel | null = null
+    let decoder: VideoDecoder | null = null
+    let config: VideoDecoderConfig | null = null
+    let needKey = true
+    let frames = 0
+    let bytes = 0
+    let pending = new Uint8Array(0)
+    let retry: number | undefined
+    let tries = 0
+    let touched = 0
+    setState("connecting")
+    setError(null)
+    setStats(null)
+    setVia(null)
+
+    if (typeof VideoDecoder === "undefined") {
+      setError("This browser can't decode video here (no WebCodecs); try a current Safari, Chrome or Edge")
+      setState("closed")
+      return
+    }
+
+    const out = (type: number, body?: object) => {
+      const ch = channel
+      if (!ch || ch.readyState !== "open" && ch.readyState !== WebSocket.OPEN) return
+      const payload = body ? new TextEncoder().encode(JSON.stringify(body)) : new Uint8Array()
+      const m = new Uint8Array(5 + payload.length)
+      m[0] = type
+      new DataView(m.buffer).setUint32(1, payload.length)
+      m.set(payload, 5)
+      ch.send(m)
+      // Peer to peer, loom doesn't see the user at work: tell it, now and then.
+      if (type === INPUT && link?.via === "direct" && Date.now() - touched > 60_000) {
+        touched = Date.now()
+        if (link.ws.readyState === WebSocket.OPEN) link.ws.send(JSON.stringify({ type: "touch" }))
+      }
+    }
+    send.current = out
+
+    // A decoder that failed is closed for good; the next starts from a keyframe.
+    const makeDecoder = () => {
+      decoder = new VideoDecoder({
+        output: (frame) => {
+          ctx.drawImage(frame, 0, 0, el.width, el.height)
+          frame.close()
+          frames++
+        },
+        error: () => {
+          if (gone) return
+          makeDecoder()
+          if (config) decoder!.configure(config)
+          needKey = true
+          out(KEYFRAME)
+        },
+      })
+    }
+    makeDecoder()
+
+    const handle = (type: number, body: Uint8Array) => {
+      if (type === CONFIG) {
+        const c = JSON.parse(new TextDecoder().decode(body)) as { codec: string; width: number; height: number }
+        if (config && config.codec === c.codec && config.codedWidth === c.width && config.codedHeight === c.height) return
+        config = { codec: c.codec, codedWidth: c.width, codedHeight: c.height, optimizeForLatency: true }
+        if (decoder!.state === "closed") makeDecoder()
+        decoder!.configure(config)
+        el.width = c.width
+        el.height = c.height
+        needKey = true
+      } else if (type === FRAME) {
+        const key = (body[0] & 1) === 1
+        if (decoder!.state !== "configured" || (needKey && !key)) return
+        needKey = false
+        const pts = Number(new DataView(body.buffer, body.byteOffset + 1, 8).getBigInt64(0))
+        decoder!.decode(new EncodedVideoChunk({ type: key ? "key" : "delta", timestamp: pts, data: body.subarray(9) }))
+        setError(null)
+      } else if (type === ERROR) {
+        setError((JSON.parse(new TextDecoder().decode(body)) as { message: string }).message)
+      } else if (type === CLIPBOARD) {
+        // Copied over there: onto this clipboard too. Refused (the page not
+        // in front, no permission) costs nothing.
+        if (!document.hasFocus()) return
+        const copied = (JSON.parse(new TextDecoder().decode(body)) as { text: string }).text
+        navigator.clipboard?.writeText(copied).catch(() => {})
+      }
+    }
+
+    // Messages may come split, or several to a chunk: the port's bytes are a
+    // stream, cut wherever the line cut them.
+    const onData = (chunk: Uint8Array) => {
+      bytes += chunk.length
+      const buf = pending.length ? concat(pending, chunk) : chunk
+      let at = 0
+      while (buf.length - at >= 5) {
+        const n = new DataView(buf.buffer, buf.byteOffset + at + 1, 4).getUint32(0)
+        if (buf.length - at - 5 < n) break
+        handle(buf[at], buf.subarray(at + 5, at + 5 + n))
+        at += 5 + n
+      }
+      pending = at === buf.length ? new Uint8Array(0) : buf.slice(at)
+    }
+
+    const drop = (l: DeviceLink | null) => {
+      l?.ws.close()
+      l?.pc?.close()
+    }
+
+    // The screen on this link from now on: a first one, or a direct one found
+    // while relayed, which starts from a keyframe of its own.
+    const attach = (l: DeviceLink) => {
+      const old = link
+      link = l
+      const ch = l.chan
+      ch.binaryType = "arraybuffer"
+      channel = ch
+      pending = new Uint8Array(0)
+      needKey = true
+      setVia(p2pOn() ? l.via : null)
+      const ready = async () => {
+        const line = await lineKind(l)
+        if (gone || channel !== ch) return
+        const scale = window.devicePixelRatio || 1
+        out(SETTINGS, { line, width: Math.round(el.clientWidth * scale), height: Math.round(el.clientHeight * scale) })
+        out(KEYFRAME)
+        setState("connected")
+        drop(old)
+      }
+      if (ch.readyState === "open" || ch.readyState === WebSocket.OPEN) void ready()
+      else ch.addEventListener("open", () => void ready())
+      ch.addEventListener("message", (e) => {
+        const data = (e as MessageEvent).data
+        if (channel === ch && typeof data !== "string") onData(new Uint8Array(data as ArrayBuffer))
+      })
+      const ended = (reason: string) => {
+        if (gone || channel !== ch) return
+        const wasDirect = l.via === "direct"
+        channel = null
+        drop(l)
+        link = null
+        // A direct channel lost with the network: connect again, straight away.
+        if (wasDirect && !reason) return connect()
+        if (reason) setError(reason)
+        setState("closed")
+      }
+      ch.addEventListener("close", (e) => ended((e as CloseEvent).reason ?? ""))
+      // The switch going off closes the socket; a direct channel goes with it.
+      if (l.via === "direct") l.ws.addEventListener("close", (e) => ended(e.reason || "closed"))
+    }
+
+    // Relayed with P2P on: try again in the background, and move over when a
+    // direct channel opens.
+    const later = () => {
+      clearTimeout(retry)
+      if (gone || !p2pOn() || link?.via !== "relay") return
+      retry = window.setTimeout(upgrade, RETRY_MS[Math.min(tries++, RETRY_MS.length - 1)])
+    }
+    const upgrade = async () => {
+      if (gone || link?.via !== "relay") return
+      setVia("retrying")
+      const l = await openDevice(url, false).catch(() => null)
+      if (gone || link?.via !== "relay") return drop(l)
+      if (!l) return setVia("relay"), later()
+      attach(l)
+    }
+    const online = () => {
+      tries = 0
+      if (link?.via === "relay") void upgrade()
+    }
+    window.addEventListener("online", online)
+    const unsubscribe = subscribeP2p(() => {
+      if (!p2pOn() && link && link.via !== "relay") {
+        const old = link
+        channel = null
+        link = null
+        drop(old)
+        connect()
+      } else if (p2pOn() && link?.via === "relay") {
+        tries = 0
+        void upgrade()
+      }
+    })
+
+    const connect = () => {
+      setState("connecting")
+      setVia(null)
+      const relayed = (): DeviceLink => {
+        const ws = new WebSocket(url)
+        return { chan: ws, ws, via: "relay" }
+      }
+      within(1500, refreshP2p())
+        .catch(() => {})
+        .then(() => (p2pOn() ? openDevice(url) : relayed()))
+        .then(
+          (l) => {
+            if (gone || !l) return drop(l)
+            attach(l)
+            later()
+          },
+          () => !gone && setState("closed"),
+        )
+    }
+    connect()
+
+    const timer = setInterval(() => {
+      if (!gone) setStats({ fps: frames, mbps: (bytes * 8) / 1e6 })
+      frames = 0
+      bytes = 0
+    }, 1000)
+
+    return () => {
+      gone = true
+      clearInterval(timer)
+      clearTimeout(retry)
+      window.removeEventListener("online", online)
+      unsubscribe()
+      send.current = () => {}
+      channel = null
+      drop(link)
+      if (decoder && decoder.state !== "closed") decoder.close()
+    }
+  }, [attempt, device.id])
+
+  useEffect(() => {
+    const el = canvas.current
+    if (!el) return
+    const input = (body: object) => send.current(INPUT, body)
+
+    // Where on the picture, 0…1 each way: the canvas is fitted with its
+    // proportions kept, so there may be bands either side.
+    const at = (e: { clientX: number; clientY: number }) => {
+      const r = el.getBoundingClientRect()
+      const s = Math.min(r.width / el.width, r.height / el.height)
+      const w = el.width * s
+      const h = el.height * s
+      return { x: (e.clientX - r.left - (r.width - w) / 2) / w, y: (e.clientY - r.top - (r.height - h) / 2) / h }
+    }
+
+    // The pointer's moves, one a frame at most: a mouse reports far more
+    // often than the far side can use, and through loom each is a message.
+    let moved: { x: number; y: number } | null = null
+    let raf = 0
+    const flush = () => {
+      raf = 0
+      if (moved) input({ t: "move", ...moved })
+      moved = null
+    }
+    const move = (p: { x: number; y: number }) => {
+      moved = p
+      if (!raf) raf = requestAnimationFrame(flush)
+    }
+    const now = (body: object) => {
+      if (raf) {
+        cancelAnimationFrame(raf)
+        flush()
+      }
+      input(body)
+    }
+
+    // Fingers: one is the pointer, pressed where it lands (held back a
+    // moment, in case a second follows); two scroll.
+    const fingers = new Map<number, { x: number; y: number }>()
+    let press: { timer: number; at: { x: number; y: number } } | null = null
+    let pressed = false
+    let scrolling = false
+    const pressNow = () => {
+      if (!press) return
+      clearTimeout(press.timer)
+      now({ t: "down", b: 0, ...press.at })
+      pressed = true
+      press = null
+    }
+
+    const onDown = (e: PointerEvent) => {
+      el.focus()
+      el.setPointerCapture(e.pointerId)
+      if (e.pointerType !== "touch") return now({ t: "down", b: e.button, ...at(e) })
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      if (fingers.size === 1) {
+        const p = at(e)
+        now({ t: "move", ...p })
+        press = { at: p, timer: window.setTimeout(pressNow, 120) }
+      } else {
+        if (press) clearTimeout(press.timer)
+        press = null
+        if (pressed) now({ t: "up", b: 0, ...at(e) })
+        pressed = false
+        scrolling = true
+      }
+    }
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType !== "touch") return move(at(e))
+      const was = fingers.get(e.pointerId)
+      if (!was) return
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      if (scrolling) {
+        // The page under the fingers follows them, as on the phone itself.
+        input({ t: "wheel", dx: -(e.clientX - was.x) * 2, dy: -(e.clientY - was.y) * 2 })
+        return
+      }
+      if (press && Math.hypot(e.clientX - was.x, e.clientY - was.y) > 4) pressNow()
+      move(at(e))
+    }
+    const onUp = (e: PointerEvent) => {
+      if (e.pointerType !== "touch") return now({ t: "up", b: e.button, ...at(e) })
+      if (!fingers.delete(e.pointerId)) return
+      if (scrolling) {
+        if (fingers.size === 0) scrolling = false
+        return
+      }
+      pressNow()
+      if (pressed) now({ t: "up", b: 0, ...at(e) })
+      pressed = false
+    }
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 800 : 1
+      input({ t: "wheel", dx: e.deltaX * k, dy: e.deltaY * k })
+    }
+
+    // Cmd/Ctrl+V: this clipboard's text goes over first, then the key. Left
+    // to the browser, which fires its paste event and hands over the text
+    // without a permission prompt; one that doesn't (a canvas isn't
+    // editable) is asked for it instead.
+    let pasting: number | undefined
+    const paste = (clip: string) => {
+      if (clip) send.current(PASTE, { text: clip })
+      input({ t: "key", code: "KeyV", down: true })
+      input({ t: "key", code: "KeyV", down: false })
+    }
+    const onPaste = (e: ClipboardEvent) => {
+      if (pasting === undefined) return
+      clearTimeout(pasting)
+      pasting = undefined
+      e.preventDefault()
+      paste(e.clipboardData?.getData("text/plain") ?? "")
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === "KeyV" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
+        if (e.type === "keyup" || e.repeat) return
+        clearTimeout(pasting)
+        pasting = window.setTimeout(() => {
+          pasting = undefined
+          const read = navigator.clipboard?.readText?.()
+          if (!read) return paste("")
+          read.then(paste, () => paste(""))
+        }, 150)
+        return
+      }
+      e.preventDefault()
+      input({ t: "key", code: e.code, down: e.type === "keydown" })
+    }
+    // Keys held when the focus goes would stay down over there.
+    const onBlur = () => input({ t: "release" })
+    const noMenu = (e: Event) => e.preventDefault()
+    el.addEventListener("pointermove", onMove)
+    el.addEventListener("pointerdown", onDown)
+    el.addEventListener("pointerup", onUp)
+    el.addEventListener("pointercancel", onUp)
+    el.addEventListener("wheel", onWheel, { passive: false })
+    el.addEventListener("keydown", onKey)
+    el.addEventListener("keyup", onKey)
+    el.addEventListener("blur", onBlur)
+    el.addEventListener("contextmenu", noMenu)
+    document.addEventListener("paste", onPaste, true)
+    return () => {
+      if (raf) cancelAnimationFrame(raf)
+      if (press) clearTimeout(press.timer)
+      clearTimeout(pasting)
+      el.removeEventListener("pointermove", onMove)
+      el.removeEventListener("pointerdown", onDown)
+      el.removeEventListener("pointerup", onUp)
+      el.removeEventListener("pointercancel", onUp)
+      el.removeEventListener("wheel", onWheel)
+      el.removeEventListener("keydown", onKey)
+      el.removeEventListener("keyup", onKey)
+      el.removeEventListener("blur", onBlur)
+      el.removeEventListener("contextmenu", noMenu)
+      document.removeEventListener("paste", onPaste, true)
+    }
+  }, [])
+
+  const tap = (code: string) => {
+    send.current(INPUT, { t: "key", code, down: true })
+    send.current(INPUT, { t: "key", code, down: false })
+  }
+
+  return (
+    <div className="browser-pane">
+      <div className="pane-head">
+        <span className="pane-title">
+          {narrow && (
+            <button className="pane-btn" onClick={onClose} title="Back to the chat">
+              <ChevronLeft />
+            </button>
+          )}
+          {device.name}
+          {state === "connected" && (
+            <span
+              className="browser-state"
+              title="How the screen travels (direct: straight to the device; relay: through loom), frames drawn and data received in the last second"
+            >
+              {[via === "retrying" ? "relay · retrying" : via, stats && `${stats.fps} fps`, stats && `${stats.mbps.toFixed(1)} Mbps`]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+          )}
+          {state !== "connected" && (
+            <span className="browser-state">{state === "closed" ? "disconnected" : "connecting…"}</span>
+          )}
+        </span>
+        <span className="pane-actions">
+          {state === "closed" && (
+            <button className="pane-btn" onClick={() => setAttempt((n) => n + 1)} title="Connect again">
+              <RefreshCw />
+            </button>
+          )}
+          <button
+            className={"pane-btn" + (typing ? " on" : "")}
+            onClick={() => setTyping((t) => !t)}
+            title="Type text into the screen"
+          >
+            <Keyboard />
+          </button>
+          {!narrow && (
+            <button
+              className="pane-btn"
+              onClick={onToggleMaximized}
+              title={maximized ? "Back beside the chat" : "Full window"}
+            >
+              {maximized ? <Minimize /> : <Maximize />}
+            </button>
+          )}
+          {!narrow && (
+            <button className="pane-btn" onClick={onClose} title="Close">
+              <X />
+            </button>
+          )}
+        </span>
+      </div>
+      {typing && (
+        <form
+          className="browser-type"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (text) send.current(INPUT, { t: "text", s: text })
+            setText("")
+          }}
+        >
+          <input
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Text for the focused field"
+            autoCapitalize="off"
+            autoCorrect="off"
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <button type="submit" className="pane-btn" title="Type it">
+            <Send />
+          </button>
+          <button type="button" className="pane-btn" onClick={() => tap("Backspace")} title="Backspace">
+            <Delete />
+          </button>
+          <button type="button" className="pane-btn" onClick={() => tap("Tab")} title="Tab">
+            <ArrowRightToLine />
+          </button>
+          <button type="button" className="pane-btn" onClick={() => tap("Enter")} title="Enter">
+            <CornerDownLeft />
+          </button>
+        </form>
+      )}
+      <div className="browser-stage">
+        <canvas ref={canvas} tabIndex={0} className="screen-canvas" />
+        {error && (
+          <div className="vnc-login">
+            <div className="vnc-login-title">{state === "closed" ? "Not connected" : "No picture"}</div>
+            <div className="vnc-login-hint">{error}</div>
+            {state === "closed" && (
+              <button className="vnc-login-go" onClick={() => setAttempt((n) => n + 1)}>
+                Try again
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function concat(a: Uint8Array, b: Uint8Array): Uint8Array {
+  const out = new Uint8Array(a.length + b.length)
+  out.set(a)
+  out.set(b, a.length)
+  return out
+}

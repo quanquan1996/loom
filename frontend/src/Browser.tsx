@@ -4,6 +4,7 @@ import { ArrowRightToLine, ChevronLeft, CornerDownLeft, Delete, Gauge, Keyboard,
 import { getToken } from "./api"
 import { reportVia, type Via } from "./deviceVia"
 import { p2pOn, refreshP2p, subscribeP2p } from "./p2p"
+import { openDevice, within, RETRY_MS, type DeviceLink } from "./deviceLink"
 
 /**
  * A plain arrow for screens that send no pointer of their own: a Mac's Screen
@@ -31,12 +32,6 @@ function arrowCursor() {
   RFB.cursors.dot = { rgbaPixels, w, h, hotx: 1, hoty: 1 }
 }
 arrowCursor()
-
-/** Public STUN servers, for the browser to learn its address beyond its NAT. */
-const STUN = ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478", "stun:stun.miwifi.com:3478"]
-
-/** A device's screen connection: straight to it, or relayed through loom. */
-type DeviceLink = { chan: WebSocket | RTCDataChannel; ws: WebSocket; pc?: RTCPeerConnection; via: "direct" | "relay" }
 
 /**
  * Pasting into the far side: its clipboard first, then the paste key. With
@@ -87,90 +82,10 @@ function pasteInto(c: RFB, text: string) {
   setTimeout(once, 1000)
 }
 
-function within<T>(ms: number, p: Promise<T>): Promise<T> {
-  return Promise.race([p, new Promise<T>((_, no) => setTimeout(() => no(new Error("timed out")), ms))])
-}
-
-/**
- * Open a device's forwarded port, peer to peer when the browser and the device
- * can reach each other (`LoomWeb.ForwardSocket`, "Peer to peer"): the
- * WebSocket carries the WebRTC offer and answer, then stays open beside the
- * data channel so switching forwarding off still ends it. When no channel
- * opens in a few seconds, the same WebSocket carries the screen instead — or,
- * for a retry while relayed already (`fallback` false), it closes and null.
- */
-async function openDevice(url: string, fallback = true): Promise<DeviceLink | null> {
-  const ws = new WebSocket(url + "&rtc=1")
-  ws.binaryType = "arraybuffer"
-  // Registered before noVNC's onmessage, so a late handshake message never reaches it.
-  const texts: ((m: { type: string; sdp?: string; message?: string }) => void)[] = []
-  ws.addEventListener("message", (e) => {
-    if (typeof e.data !== "string") return
-    e.stopImmediatePropagation()
-    try {
-      const m = JSON.parse(e.data)
-      texts.forEach((f) => f(m))
-    } catch {}
-  })
-  await new Promise<void>((ok, no) => {
-    ws.addEventListener("open", () => ok(), { once: true })
-    ws.addEventListener("close", () => no(new Error("closed")), { once: true })
-  })
-  if (typeof RTCPeerConnection === "undefined") {
-    if (!fallback) return ws.close(), null
-    ws.send(JSON.stringify({ type: "fallback" }))
-    return { chan: ws, ws, via: "relay" }
-  }
-  const pc = new RTCPeerConnection({ iceServers: [{ urls: STUN }] })
-  try {
-    const dc = pc.createDataChannel("vnc", { ordered: true })
-    dc.binaryType = "arraybuffer"
-    const opened = new Promise<void>((ok, no) => {
-      dc.addEventListener("open", () => ok(), { once: true })
-      dc.addEventListener("close", () => no(new Error("closed")), { once: true })
-    })
-    await pc.setLocalDescription(await pc.createOffer())
-    // Gathering ends when every STUN server answered, or gave up on; a slow
-    // or blocked one shouldn't hold the screen back for more than the cap.
-    // Not done at the first public address: a network that leaves by
-    // different routes for different destinations (an office sending China
-    // one way and the rest of the world another) has a public address per
-    // route, and the one the device can answer may come second, a second
-    // later. Without it the attempt can't succeed.
-    await within(
-      1500,
-      new Promise<void>((ok) => {
-        if (pc.iceGatheringState === "complete") ok()
-        pc.addEventListener("icegatheringstatechange", () => pc.iceGatheringState === "complete" && ok())
-      }),
-    ).catch(() => {})
-    const answer = new Promise<string>((ok, no) =>
-      texts.push((m) => (m.type === "answer" && m.sdp ? ok(m.sdp) : m.type === "error" && no(new Error(m.message)))),
-    )
-    ws.send(JSON.stringify({ type: "offer", sdp: JSON.stringify(pc.localDescription) }))
-    await pc.setRemoteDescription(JSON.parse(await within(6000, answer)))
-    // A first try gives up soon, the screen relayed meanwhile; a retry, while
-    // the relay already shows it, waits longer: guessed ports (rtc.go) take a
-    // few seconds of checks to find the one that answers.
-    await within(fallback ? 5000 : 12_000, opened)
-    return { chan: dc, ws, pc, via: "direct" }
-  } catch {
-    pc.close()
-    if (!fallback) return ws.close(), null
-    if (ws.readyState !== WebSocket.OPEN) throw new Error("closed")
-    ws.send(JSON.stringify({ type: "fallback" }))
-    return { chan: ws, ws, via: "relay" }
-  }
-}
-
 const SMOOTH_KEY = "loom_vnc_smooth"
 
-// While relayed, how long until trying for a direct channel again: the network
-// may change under a phone (Wi-Fi to 5G), so keep trying, ever less often.
-const RETRY_MS = [3_000, 15_000, 30_000, 60_000, 120_000, 300_000]
-
 /** One of the user's devices whose screen the pane shows instead, over its forwarded port. */
-export type DesktopTarget = { id: string; name: string }
+export type DesktopTarget = { id: string; name: string; port?: number }
 
 /**
  * Loom's own browser — the Chromium that agents drive over CDP — shown here so

@@ -26,6 +26,8 @@ import { TerminalPick } from "./TerminalPick"
 import type { DesktopTarget } from "./Browser"
 // noVNC is only for the browser pane, so it loads when that is first opened.
 const Browser = lazy(() => import("./Browser").then((m) => ({ default: m.Browser })))
+// A device's screen as H.264: its own code, without noVNC.
+const Screen = lazy(() => import("./Screen").then((m) => ({ default: m.Screen })))
 import { lastActive, useLobby } from "./useLobby"
 import { useNarrow } from "./useNarrow"
 import { useSwipe } from "./useSwipe"
@@ -113,6 +115,10 @@ function SidebarResize() {
 }
 
 // The right-hand side shows one thing at a time: the terminals or the canvas.
+// Where a device's own screen program listens (loom-mac-screen,
+// loom-win-screen); any other forwarded port is taken for VNC.
+const SCREEN_PORT = 5960
+
 type Side = "terminal" | "canvas" | "browser" | "desktop" | null
 
 function loadCanvases(): Record<string, CanvasItem> {
@@ -869,7 +875,7 @@ function App() {
       onUpsertDevice={upsertDevice}
       onOpenDesktop={(d) => {
         if (narrow) setDrawerOpen(false)
-        setDesktop({ id: d.id, name: d.name })
+        setDesktop({ id: d.id, name: d.name, port: d.forward?.port })
         setSide("desktop")
       }}
       push={push}
@@ -1116,14 +1122,25 @@ function App() {
         {side === "desktop" && desktop && (
           <div className="side-column desktop-side">
             <Suspense fallback={null}>
-              <Browser
-                key={desktop.id}
-                device={desktop}
-                narrow={narrow}
-                maximized={maximized}
-                onToggleMaximized={toggleFull}
-                onClose={() => setSide(null)}
-              />
+              {desktop.port === SCREEN_PORT ? (
+                <Screen
+                  key={desktop.id}
+                  device={desktop}
+                  narrow={narrow}
+                  maximized={maximized}
+                  onToggleMaximized={toggleFull}
+                  onClose={() => setSide(null)}
+                />
+              ) : (
+                <Browser
+                  key={desktop.id}
+                  device={desktop}
+                  narrow={narrow}
+                  maximized={maximized}
+                  onToggleMaximized={toggleFull}
+                  onClose={() => setSide(null)}
+                />
+              )}
             </Suspense>
           </div>
         )}

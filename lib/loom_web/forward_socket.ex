@@ -162,8 +162,9 @@ defmodule LoomWeb.ForwardSocket do
 
   # noVNC sends each client message in a frame of its own, so a frame that
   # starts with KeyEvent (4) or PointerEvent (5) is the user at work; update
-  # requests (3), which come whenever the screen changes, are not.
-  defp touch(s, <<type, _::binary>>) when type in [4, 5] do
+  # requests (3), which come whenever the screen changes, are not. A screen
+  # pane (Screen.tsx) sends its input as type 10, likewise a frame each.
+  defp touch(s, <<type, _::binary>>) when type in [4, 5, 10] do
     now = System.monotonic_time(:millisecond)
 
     if now - s.touched >= @touch_every do
