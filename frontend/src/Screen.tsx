@@ -91,8 +91,14 @@ export function Screen({
   const [text, setText] = useState("")
   const send = useRef<(type: number, body?: object) => void>(() => {})
   const [laptop, setLaptop] = useState(() => localStorage.getItem(LAPTOP_KEY) === "1")
-  const laptopOn = useRef(laptop)
-  laptopOn.current = laptop
+  // The picture alone, over the whole window (and the whole screen, where
+  // the browser lets a page have it): from the button in the corner.
+  const [wide, setWide] = useState(false)
+  const coarse = useRef(window.matchMedia?.("(pointer: coarse)").matches ?? false).current
+  // The laptop's deck is out: keys and trackpad below, no touch on the picture.
+  const deck = laptop && !wide
+  const laptopOn = useRef(deck)
+  laptopOn.current = deck
   // The picture's own shape, for laptop mode's upper half to take exactly.
   const [shape, setShape] = useState<{ w: number; h: number } | null>(null)
   const [displays, setDisplays] = useState<Display[]>([])
@@ -528,10 +534,10 @@ export function Screen({
   // Laptop mode takes the whole window: a column beside the chat is no laptop.
   useEffect(() => {
     const column = canvas.current?.closest(".side-column")
-    if (!laptop || !column) return
+    if (!(laptop || wide) || !column) return
     column.classList.add("laptop-full")
     return () => column.classList.remove("laptop-full")
-  }, [laptop])
+  }, [laptop, wide])
 
   // The whole screen, where the browser lets a page have it (an iPhone's
   // Safari doesn't; added to its Home Screen, Loom has it anyway).
@@ -552,10 +558,13 @@ export function Screen({
   }, [])
   const toggleFull = () => {
     const d = document as Document & Full
-    if (d.fullscreenElement ?? d.webkitFullscreenElement) {
-      void (d.exitFullscreen?.() ?? d.webkitExitFullscreen?.())
+    const on = !!(d.fullscreenElement ?? d.webkitFullscreenElement)
+    setWide(!wide)
+    if (wide) {
+      if (on) void (d.exitFullscreen?.() ?? d.webkitExitFullscreen?.())
       return
     }
+    if (on || !fullable) return
     const column = (canvas.current?.closest(".side-column") ?? canvas.current?.closest(".browser-pane")) as
       | (HTMLElement & { webkitRequestFullscreen?: () => void })
       | null
@@ -662,7 +671,7 @@ export function Screen({
     }
     const timer = window.setTimeout(() => settle.current(), 300)
     return () => clearTimeout(timer)
-  }, [choice, laptop])
+  }, [choice, laptop, wide])
   useEffect(() => {
     if (choice !== "own") return
     let timer: number | undefined
@@ -695,7 +704,12 @@ export function Screen({
   }
 
   return (
-    <div className="browser-pane">
+    <div className={"browser-pane screen-pane" + (wide ? " screen-wide" : "")}>
+      {(laptop || wide || coarse) && (
+        <button className="screen-corner" onClick={toggleFull} title={wide ? "Leave full screen" : "Full screen: the picture alone"}>
+          {wide ? <Shrink /> : <Expand />}
+        </button>
+      )}
       <div className="pane-head">
         <span className="pane-title">
           {narrow && (
@@ -757,11 +771,6 @@ export function Screen({
           >
             <Keyboard />
           </button>
-          {fullable && (
-            <button className="pane-btn" onClick={toggleFull} title={full ? "Leave full screen" : "Full screen"}>
-              {full ? <Shrink /> : <Expand />}
-            </button>
-          )}
           {!narrow && !full && (
             <button
               className="pane-btn"
@@ -811,8 +820,8 @@ export function Screen({
         </form>
       )}
       <div
-        className={"browser-stage" + (laptop ? " screen-lid" : "")}
-        style={laptop && shape ? { aspectRatio: `${shape.w} / ${shape.h}` } : undefined}
+        className={"browser-stage" + (deck ? " screen-lid" : "")}
+        style={deck && shape ? { aspectRatio: `${shape.w} / ${shape.h}` } : undefined}
       >
         <canvas ref={canvas} tabIndex={0} className="screen-canvas" />
         {error && (
@@ -827,7 +836,7 @@ export function Screen({
           </div>
         )}
       </div>
-      {laptop && (
+      {deck && (
         <>
           <div className="screen-crease" aria-hidden />
           <ScreenKeys
