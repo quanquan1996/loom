@@ -4,42 +4,37 @@ import { useEffect, useRef, useState } from "react"
 // positions, as a real one's do, so the far side's own input source makes
 // the text (its Pinyin too), and its shortcuts work.
 
-type Key = { code: string; label: string; shift?: string; w?: number; mod?: boolean }
+type Key = { code: string; label: string; shift?: string; w?: number; mod?: boolean; small?: boolean }
+// Two half-height keys in one key's place (the arrows' inverted T), the upper one perhaps absent.
+type Cell = Key | { stack: [Key | null, Key] }
 
 const key = (code: string, label: string, shift?: string, w?: number): Key => ({ code, label, shift, w })
-const mod = (code: string, label: string, w = 1.3): Key => ({ code, label, w, mod: true })
+const mod = (code: string, label: string, w = 1): Key => ({ code, label, w, mod: true })
 const letters = (s: string) => [...s].map((c) => key("Key" + c.toUpperCase(), c, c.toUpperCase()))
+const small = (k: Key): Key => ({ ...k, small: true })
 
 const DIGITS = [..."1234567890"].map((d, i) => key("Digit" + d, d, "!@#$%^&*()"[i]))
-// The keys a phone's width has no room for, in the digits' place while fn is on.
-const MORE = [
-  key("Backquote", "`", "~"),
-  key("Minus", "-", "_"),
-  key("Equal", "=", "+"),
-  key("BracketLeft", "[", "{"),
-  key("BracketRight", "]", "}"),
-  key("Backslash", "\\", "|"),
-  key("Semicolon", ";", ":"),
-  key("Quote", "'", '"'),
-  key("Home", "⇤"),
-  key("End", "⇥"),
-]
+const FUNCTIONS = Array.from({ length: 12 }, (_, i) => small(key("F" + (i + 1), "F" + (i + 1))))
 
-function rows(mac: boolean, fn: boolean): Key[][] {
+// A MacBook's keyboard, key for key (its legends as glyphs, as on the
+// international ones: a phone's width has no room for words). A PC's differs
+// in the bottom row.
+function rows(mac: boolean): Cell[][] {
   return [
-    [key("Escape", "esc", undefined, 1.2), ...(fn ? MORE : DIGITS), key(fn ? "Delete" : "Backspace", fn ? "⌦" : "⌫", undefined, 1.4)],
-    [key("Tab", "tab", undefined, 1.4), ...letters("qwertyuiop")],
-    [key("Fn", "fn", undefined, 1.4), ...letters("asdfghjkl"), key("Enter", "⏎", undefined, 1.6)],
-    [mod("ShiftLeft", "⇧", 1.6), ...letters("zxcvbnm"), key("Comma", ",", "<"), key("Period", ".", ">"), key("Slash", "/", "?")],
+    [small(key("Escape", "esc", undefined, 1.5)), ...FUNCTIONS],
+    [key("Backquote", "`", "~"), ...DIGITS, key("Minus", "-", "_"), key("Equal", "=", "+"), key("Backspace", "⌫", undefined, 1.5)],
+    [key("Tab", "⇥", undefined, 1.5), ...letters("qwertyuiop"), key("BracketLeft", "[", "{"), key("BracketRight", "]", "}"), key("Backslash", "\\", "|")],
+    [key("CapsLock", "⇪", undefined, 1.75), ...letters("asdfghjkl"), key("Semicolon", ";", ":"), key("Quote", "'", '"'), key("Enter", "⏎", undefined, 1.75)],
+    [mod("ShiftLeft", "⇧", 2.25), ...letters("zxcvbnm"), key("Comma", ",", "<"), key("Period", ".", ">"), key("Slash", "/", "?"), mod("ShiftRight", "⇧", 2.25)],
     [
       ...(mac
-        ? [mod("ControlLeft", "⌃"), mod("AltLeft", "⌥"), mod("MetaLeft", "⌘")]
-        : [mod("ControlLeft", "ctrl"), mod("MetaLeft", "⊞"), mod("AltLeft", "alt")]),
-      key("Space", "", undefined, 4),
-      key("ArrowLeft", "←"),
-      key("ArrowUp", "↑"),
-      key("ArrowDown", "↓"),
-      key("ArrowRight", "→"),
+        ? [mod("Fn", "fn"), mod("ControlLeft", "⌃"), mod("AltLeft", "⌥"), mod("MetaLeft", "⌘", 1.25)]
+        : [mod("ControlLeft", "ctrl", 1.25), mod("MetaLeft", "⊞"), mod("AltLeft", "alt", 1.25)]),
+      key("Space", "", undefined, mac ? 5 : 5.75),
+      ...(mac ? [mod("MetaRight", "⌘", 1.25), mod("AltRight", "⌥")] : [mod("AltRight", "alt", 1.25), mod("ControlRight", "ctrl", 1.25)]),
+      { stack: [null, key("ArrowLeft", "◀")] },
+      { stack: [key("ArrowUp", "▲"), key("ArrowDown", "▼")] },
+      { stack: [null, key("ArrowRight", "▶")] },
     ],
   ]
 }
@@ -50,7 +45,6 @@ function rows(mac: boolean, fn: boolean): Key[][] {
  * a phone has no way to hold two; a key held repeats.
  */
 export function ScreenKeys({ mac, onKey }: { mac: boolean; onKey: (code: string, down: boolean) => void }) {
-  const [fn, setFn] = useState(false)
   const [latched, setLatched] = useState<string[]>([])
   const mods = useRef<string[]>([])
   const held = useRef(new Map<number, { code: string; el: HTMLElement; timer: number; every?: number }>())
@@ -79,7 +73,6 @@ export function ScreenKeys({ mac, onKey }: { mac: boolean; onKey: (code: string,
     if (!el) return
     e.preventDefault()
     const code = el.dataset.code!
-    if (code === "Fn") return setFn((v) => !v)
     if (el.dataset.mod) {
       const on = mods.current.includes(code)
       send.current(code, !on)
@@ -109,22 +102,32 @@ export function ScreenKeys({ mac, onKey }: { mac: boolean; onKey: (code: string,
     }
   }
 
-  const shifted = latched.includes("ShiftLeft")
+  const shifted = latched.includes("ShiftLeft") || latched.includes("ShiftRight")
+  const cap = (k: Key, half = false) => (
+    <div
+      key={k.code}
+      data-code={k.code}
+      data-mod={k.mod ? "1" : undefined}
+      className={"screen-key" + (latched.includes(k.code) ? " on" : "") + (half ? " half" : "") + (k.small || k.label.length > 1 ? " small" : "")}
+      style={half ? undefined : { flexGrow: k.w ?? 1 }}
+    >
+      {shifted && k.shift ? k.shift : k.label}
+    </div>
+  )
   return (
     <div className="screen-keys" onPointerDown={down} onPointerUp={up} onPointerCancel={up} onContextMenu={(e) => e.preventDefault()}>
-      {rows(mac, fn).map((row, i) => (
+      {rows(mac).map((row, i) => (
         <div className="screen-keys-row" key={i}>
-          {row.map((k) => (
-            <div
-              key={k.code}
-              data-code={k.code}
-              data-mod={k.mod ? "1" : undefined}
-              className={"screen-key" + (latched.includes(k.code) || (k.code === "Fn" && fn) ? " on" : "")}
-              style={{ flexGrow: k.w ?? 1 }}
-            >
-              {shifted && k.shift ? k.shift : k.label}
-            </div>
-          ))}
+          {row.map((c, n) =>
+            "stack" in c ? (
+              <div className="screen-key-stack" key={n}>
+                {c.stack[0] ? cap(c.stack[0], true) : <div className="screen-key-gap" />}
+                {cap(c.stack[1], true)}
+              </div>
+            ) : (
+              cap(c)
+            ),
+          )}
         </div>
       ))}
     </div>

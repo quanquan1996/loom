@@ -66,6 +66,8 @@ export function Screen({
   const [laptop, setLaptop] = useState(() => localStorage.getItem(LAPTOP_KEY) === "1")
   const laptopOn = useRef(laptop)
   laptopOn.current = laptop
+  // The picture's own shape, for laptop mode's upper half to take exactly.
+  const [shape, setShape] = useState<{ w: number; h: number } | null>(null)
   const pad = useRef<HTMLDivElement>(null)
   // Where the pointer is on the picture, 0…1 each way, for the trackpad to move from.
   const pointer = useRef({ x: 0.5, y: 0.5 })
@@ -149,6 +151,7 @@ export function Screen({
         decoder!.configure(config)
         el.width = c.width
         el.height = c.height
+        setShape({ w: c.width, h: c.height })
         needKey = true
       } else if (type === FRAME) {
         const key = (body[0] & 1) === 1
@@ -655,7 +658,10 @@ export function Screen({
           </button>
         </form>
       )}
-      <div className="browser-stage">
+      <div
+        className={"browser-stage" + (laptop ? " screen-lid" : "")}
+        style={laptop && shape ? { aspectRatio: `${shape.w} / ${shape.h}` } : undefined}
+      >
         <canvas ref={canvas} tabIndex={0} className="screen-canvas" />
         {error && (
           <div className="vnc-login">
