@@ -46,8 +46,9 @@ const (
 	// Data channel messages: small enough for every browser's SCTP stack.
 	rtcChunk = 16 << 10
 	// Stop reading the port while this much waits to be sent to the browser.
-	rtcHighWater = 1 << 20
-	rtcLowWater  = 256 << 10
+	// Little: at a few Mbit/s a megabyte is seconds of a screen gone stale.
+	rtcHighWater = 256 << 10
+	rtcLowWater  = 64 << 10
 	// How many ports past the highest one STUN saw to offer as guesses.
 	rtcPredict = 64
 )

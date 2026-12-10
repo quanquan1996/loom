@@ -15,7 +15,7 @@ import (
 func testSession(t *testing.T) (*session, chan []byte) {
 	t.Helper()
 	out := make(chan []byte, 1024)
-	s := newSession(&conn{out: out, joinRef: "1"}, &config{Shell: "/bin/sh"})
+	s := newSession(&conn{out: out, first: out, joinRef: "1"}, &config{Shell: "/bin/sh"})
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	s.ctx = ctx
