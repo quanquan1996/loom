@@ -91,12 +91,14 @@ export function Screen({
   const [text, setText] = useState("")
   const send = useRef<(type: number, body?: object) => void>(() => {})
   const [laptop, setLaptop] = useState(() => localStorage.getItem(LAPTOP_KEY) === "1")
-  // The picture alone, over the whole window (and the whole screen, where
-  // the browser lets a page have it): from the button in the corner.
+  // From the button in the corner: the head gone, so the picture starts at
+  // the top of the window (and the window is the whole screen, where the
+  // browser lets a page have it). In laptop mode the keys and trackpad stay;
+  // otherwise it is the picture alone.
   const [wide, setWide] = useState(false)
   const coarse = useRef(window.matchMedia?.("(pointer: coarse)").matches ?? false).current
   // The laptop's deck is out: keys and trackpad below, no touch on the picture.
-  const deck = laptop && !wide
+  const deck = laptop
   const laptopOn = useRef(deck)
   laptopOn.current = deck
   // The picture's own shape, for laptop mode's upper half to take exactly.
@@ -706,7 +708,7 @@ export function Screen({
   return (
     <div className={"browser-pane screen-pane" + (wide ? " screen-wide" : "")}>
       {(laptop || wide || coarse) && (
-        <button className="screen-corner" onClick={toggleFull} title={wide ? "Leave full screen" : "Full screen: the picture alone"}>
+        <button className="screen-corner" onClick={toggleFull} title={wide ? "Show the bar again" : "Full screen: the picture from the top, without the bar"}>
           {wide ? <Shrink /> : <Expand />}
         </button>
       )}
