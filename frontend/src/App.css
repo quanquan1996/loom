@@ -1528,40 +1528,18 @@
 }
 .screen-crease::before { top: 0; }
 .screen-crease::after { bottom: 0; }
-/* The lid: as wide as the pane and exactly the picture's shape, so the
-   picture fills it edge to edge; the keyboard and trackpad share what is left. */
-.side-column.laptop-full {
-  position: fixed; inset: 0; z-index: 60; width: auto; max-width: none; border-left: none; box-sizing: border-box;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-  background: var(--bg);
-}
-.side-column:fullscreen { width: 100%; max-width: none; padding: 0; border-left: none; background: var(--bg); display: flex; flex-direction: column; }
-.side-column:-webkit-full-screen { width: 100%; max-width: none; padding: 0; border-left: none; background: var(--bg); display: flex; flex-direction: column; }
-/* In laptop mode the head is a strip: the height is the picture's and the keys'. */
-.side-column.laptop-full > .browser-pane > .pane-head { height: 2.4rem; min-height: 0; }
-.screen-pane { position: relative; }
-.screen-wide > .pane-head, .screen-wide > .browser-type { display: none; }
-/* Without the bar the picture is the top of the window; what a phone keeps
-   for its status bar above it is the lid's black rim, not a blank. */
-.side-column.laptop-full:has(> .screen-wide) {
-  background: linear-gradient(to bottom, #000 env(safe-area-inset-top), var(--bg) env(safe-area-inset-top));
-}
-/* The full-screen button, in the corner: beside the trackpad, or over the picture's. */
-.screen-corner {
-  position: absolute; right: 10px; bottom: 10px; z-index: 3; width: 40px; height: 40px; border-radius: 50%;
-  display: flex; align-items: center; justify-content: center; padding: 0;
-  border: 1px solid var(--line); background: var(--bg-raised); color: var(--fg-dim); opacity: 0.8;
-}
-.screen-corner svg { width: 18px; height: 18px; }
-.screen-wide .screen-corner { opacity: 0.45; }
-.browser-stage.screen-lid { flex: 0 0 auto; max-height: 55%; }
+/* A laptop's proportions: the lid is half the pane, the picture fitted in
+   it (a screen made to fit fills it; another shape sits in the lid's black),
+   and of the lower half the keys take three parts in five, the trackpad
+   two, as on a MacBook's deck. */
+.browser-stage.screen-lid { flex: 0 0 50%; background: #000; }
+.browser-stage.screen-lid .screen-canvas { background: #000; }
 .screen-keys {
-  --key-h: clamp(30px, 5.6vh, 46px);
-  flex: none; display: flex; flex-direction: column; gap: 4px; padding: 10px 4px 4px;
+  flex: 3 1 0; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 10px 4px 4px;
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
-.screen-keys-row { display: flex; gap: 3px; height: var(--key-h); }
-.screen-keys-row:first-child { height: calc(var(--key-h) * 0.62); }
+.screen-keys-row { display: flex; gap: 3px; flex: 1 1 0; min-height: 0; }
+.screen-keys-row:first-child { flex-grow: 0.62; }
 .screen-key {
   flex: 1 1 0; min-width: 0; height: 100%; border-radius: 5px;
   display: flex; align-items: center; justify-content: center;
@@ -1575,7 +1553,7 @@
 .screen-key.half { flex: 1 1 0; height: auto; font-size: 8px; border-radius: 4px; }
 .screen-key-gap { flex: 1 1 0; }
 .screen-pad {
-  flex: 1 1 0; min-height: 84px; margin: 6px 20% 10px; border-radius: 14px;
+  flex: 2 1 0; min-height: 0; aspect-ratio: 3 / 2; align-self: center; max-width: 72%; margin: 8px 0 12px; border-radius: 14px;
   border: 1px solid var(--line); background: var(--bg-raised);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), inset 0 10px 18px -12px rgba(0, 0, 0, 0.45);
   display: flex; align-items: center; justify-content: center;

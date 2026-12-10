@@ -31,17 +31,15 @@ type Choice = "auto" | "own" | number
 
 /**
  * The size, in points, of a screen made to fit `pane`: its width, and the
- * height left under the head (in laptop mode, above the keyboard and a
- * trackpad's worth). A little more than a point a CSS pixel, and never so
+ * height left under the head (in laptop mode, the lid's: half the pane). A little more than a point a CSS pixel, and never so
  * few that a desktop's windows don't fit.
  */
 function fitting(pane: HTMLElement, laptop: boolean): { width: number; height: number } {
   const head = pane.querySelector<HTMLElement>(".pane-head")?.offsetHeight ?? 0
-  const keys = pane.querySelector<HTMLElement>(".screen-keys")?.offsetHeight ?? 0
   const typing = pane.querySelector<HTMLElement>("form.browser-type")?.offsetHeight ?? 0
-  const deck = laptop ? 14 + keys + 204 : 0
   const w = pane.clientWidth
-  const h = Math.max(120, pane.clientHeight - head - typing - deck)
+  // In laptop mode the lid is half the pane (App.css), whatever else shows.
+  const h = laptop ? pane.clientHeight / 2 : Math.max(120, pane.clientHeight - head - typing)
   const ratio = Math.min(1.25, Math.max(0.5, h / w))
   const width = Math.min(1680, Math.max(900, Math.round(w * 1.2)))
   const even = (n: number) => Math.round(n / 2) * 2
@@ -101,8 +99,6 @@ export function Screen({
   const deck = laptop
   const laptopOn = useRef(deck)
   laptopOn.current = deck
-  // The picture's own shape, for laptop mode's upper half to take exactly.
-  const [shape, setShape] = useState<{ w: number; h: number } | null>(null)
   const [displays, setDisplays] = useState<Display[]>([])
   const [choice, setChoice] = useState<Choice>(() => (localStorage.getItem(DISPLAY_KEY + device.id) === "own" ? "own" : "auto"))
   const chosen = useRef(choice)
@@ -192,7 +188,6 @@ export function Screen({
         decoder!.configure(config)
         el.width = c.width
         el.height = c.height
-        setShape({ w: c.width, h: c.height })
         needKey = true
       } else if (type === FRAME) {
         const key = (body[0] & 1) === 1
@@ -821,10 +816,7 @@ export function Screen({
           </button>
         </form>
       )}
-      <div
-        className={"browser-stage" + (deck ? " screen-lid" : "")}
-        style={deck && shape ? { aspectRatio: `${shape.w} / ${shape.h}` } : undefined}
-      >
+      <div className={"browser-stage" + (deck ? " screen-lid" : "")}>
         <canvas ref={canvas} tabIndex={0} className="screen-canvas" />
         {error && (
           <div className="vnc-login">
