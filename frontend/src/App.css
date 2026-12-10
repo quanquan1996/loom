@@ -1528,6 +1528,30 @@
 }
 .screen-crease::before { top: 0; }
 .screen-crease::after { bottom: 0; }
+.side-column.laptop-full {
+  position: fixed; inset: 0; z-index: 60; width: auto; max-width: none; border-left: none; box-sizing: border-box;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--bg);
+}
+.side-column:fullscreen { width: 100%; max-width: none; padding: 0; border-left: none; background: var(--bg); display: flex; flex-direction: column; }
+.side-column:-webkit-full-screen { width: 100%; max-width: none; padding: 0; border-left: none; background: var(--bg); display: flex; flex-direction: column; }
+/* In laptop mode the head is a strip: the height is the picture's and the keys'. */
+.side-column.laptop-full > .browser-pane > .pane-head { height: 2.4rem; min-height: 0; }
+.screen-pane { position: relative; }
+.screen-wide > .pane-head, .screen-wide > .browser-type { display: none; }
+/* Without the bar the picture is the top of the window; what a phone keeps
+   for its status bar above it is the lid's black rim, not a blank. */
+.side-column.laptop-full:has(> .screen-wide) {
+  background: linear-gradient(to bottom, #000 env(safe-area-inset-top), var(--bg) env(safe-area-inset-top));
+}
+/* The full-screen button, in the corner: beside the trackpad, or over the picture's. */
+.screen-corner {
+  position: absolute; right: 10px; bottom: 10px; z-index: 3; width: 40px; height: 40px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; padding: 0;
+  border: 1px solid var(--line); background: var(--bg-raised); color: var(--fg-dim); opacity: 0.8;
+}
+.screen-corner svg { width: 18px; height: 18px; }
+.screen-wide .screen-corner { opacity: 0.45; }
 /* A laptop's proportions: the lid is half the pane, the picture fitted in
    it (a screen made to fit fills it; another shape sits in the lid's black),
    and of the lower half the keys take three parts in five, the trackpad
