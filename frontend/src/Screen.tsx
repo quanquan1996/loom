@@ -519,6 +519,14 @@ export function Screen({
     }
   }, [])
 
+  // Laptop mode takes the whole window: a column beside the chat is no laptop.
+  useEffect(() => {
+    const column = canvas.current?.closest(".side-column")
+    if (!laptop || !column) return
+    column.classList.add("laptop-full")
+    return () => column.classList.remove("laptop-full")
+  }, [laptop])
+
   // The trackpad.
   useEffect(() => {
     const el = pad.current

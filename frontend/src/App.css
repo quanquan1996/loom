@@ -1530,6 +1530,11 @@
 .screen-crease::after { bottom: 0; }
 /* The lid: as wide as the pane and exactly the picture's shape, so the
    picture fills it edge to edge; the keyboard and trackpad share what is left. */
+.side-column.laptop-full {
+  position: fixed; inset: 0; z-index: 60; width: auto; max-width: none; border-left: none; box-sizing: border-box;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--bg);
+}
 .browser-stage.screen-lid { flex: 0 0 auto; max-height: 55%; }
 .screen-keys {
   --key-h: clamp(30px, 5.6vh, 46px);
