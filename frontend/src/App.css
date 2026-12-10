@@ -1559,6 +1559,9 @@
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
 .screen-pad span { opacity: 0.5; pointer-events: none; }
+/* The display button is a select under an icon: the system's own picker, on a phone too. */
+.screen-display { position: relative; display: inline-flex; align-items: center; justify-content: center; }
+.screen-display select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; cursor: pointer; }
 
 /* What a device's VNC asks before it shows the screen, over where the screen
    will be. */

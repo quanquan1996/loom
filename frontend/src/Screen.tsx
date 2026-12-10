@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { ArrowRightToLine, ChevronLeft, CornerDownLeft, Delete, Keyboard, Laptop, Maximize, Minimize, RefreshCw, Send, X } from "lucide-react"
+import { ArrowRightToLine, ChevronLeft, CornerDownLeft, Delete, Keyboard, Laptop, Maximize, Monitor, Minimize, RefreshCw, Send, X } from "lucide-react"
 import { getToken } from "./api"
 import type { DesktopTarget } from "./Browser"
 import { lineKind, openDevice, within, RETRY_MS, type DeviceLink } from "./deviceLink"
@@ -14,12 +14,39 @@ const CONFIG = 1
 const FRAME = 2
 const ERROR = 3
 const CLIPBOARD = 4
+const DISPLAYS = 5
 const INPUT = 10
 const KEYFRAME = 11
 const SETTINGS = 12
 const PASTE = 13
 
 const LAPTOP_KEY = "loom_screen_laptop"
+// Per device: "own" when the pane asks for a screen of its own shape.
+const DISPLAY_KEY = "loom_screen_display_"
+
+type Display = { id: number; name: string; width: number; height: number; current: boolean }
+// Which display to show: the device's main one, one from its list, or one
+// made for this pane, in its shape, beside the device's others.
+type Choice = "auto" | "own" | number
+
+/**
+ * The size, in points, of a screen made to fit `pane`: its width, and the
+ * height left under the head (in laptop mode, above the keyboard and a
+ * trackpad's worth). A little more than a point a CSS pixel, and never so
+ * few that a desktop's windows don't fit.
+ */
+function fitting(pane: HTMLElement, laptop: boolean): { width: number; height: number } {
+  const head = pane.querySelector<HTMLElement>(".pane-head")?.offsetHeight ?? 0
+  const keys = pane.querySelector<HTMLElement>(".screen-keys")?.offsetHeight ?? 0
+  const typing = pane.querySelector<HTMLElement>("form.browser-type")?.offsetHeight ?? 0
+  const deck = laptop ? 14 + keys + 204 : 0
+  const w = pane.clientWidth
+  const h = Math.max(120, pane.clientHeight - head - typing - deck)
+  const ratio = Math.min(1.25, Math.max(0.5, h / w))
+  const width = Math.min(1680, Math.max(900, Math.round(w * 1.2)))
+  const even = (n: number) => Math.round(n / 2) * 2
+  return { width: even(width), height: even(width * ratio) }
+}
 
 /**
  * A device's screen as H.264 (loom-mac-screen on a Mac, loom-win-screen on a
@@ -68,6 +95,12 @@ export function Screen({
   laptopOn.current = laptop
   // The picture's own shape, for laptop mode's upper half to take exactly.
   const [shape, setShape] = useState<{ w: number; h: number } | null>(null)
+  const [displays, setDisplays] = useState<Display[]>([])
+  const [choice, setChoice] = useState<Choice>(() => (localStorage.getItem(DISPLAY_KEY + device.id) === "own" ? "own" : "auto"))
+  const chosen = useRef(choice)
+  chosen.current = choice
+  // The settings again, as they now are, on the line as it is.
+  const settle = useRef<() => void>(() => {})
   const pad = useRef<HTMLDivElement>(null)
   // Where the pointer is on the picture, 0…1 each way, for the trackpad to move from.
   const pointer = useRef({ x: 0.5, y: 0.5 })
@@ -162,6 +195,8 @@ export function Screen({
         setError(null)
       } else if (type === ERROR) {
         setError((JSON.parse(new TextDecoder().decode(body)) as { message: string }).message)
+      } else if (type === DISPLAYS) {
+        setDisplays((JSON.parse(new TextDecoder().decode(body)) as { displays: Display[] }).displays)
       } else if (type === CLIPBOARD) {
         // Copied over there: onto this clipboard too. Refused (the page not
         // in front, no permission) costs nothing.
@@ -205,9 +240,24 @@ export function Screen({
       const ready = async () => {
         const line = await lineKind(l)
         if (gone || channel !== ch) return
-        const scale = window.devicePixelRatio || 1
-        out(SETTINGS, { line, width: Math.round(el.clientWidth * scale), height: Math.round(el.clientHeight * scale) })
-        out(KEYFRAME)
+        // Said again when the choice of display or the pane's shape changes.
+        let picked = false
+        settle.current = () => {
+          if (channel !== ch) return
+          const c = chosen.current
+          const pane = el.closest<HTMLElement>(".browser-pane")
+          if (c === "own" && pane) out(SETTINGS, { line, display: "own", ...fitting(pane, laptopOn.current) })
+          else if (c !== "auto") out(SETTINGS, { line, display: c })
+          else if (picked) out(SETTINGS, { line, display: "auto" })
+          else {
+            // A device with no display to show (a lid shut) makes one this size.
+            const scale = window.devicePixelRatio || 1
+            out(SETTINGS, { line, width: Math.round(el.clientWidth * scale), height: Math.round(el.clientHeight * scale) })
+          }
+          picked = picked || c !== "auto"
+          out(KEYFRAME)
+        }
+        settle.current()
         setState("connected")
         drop(old)
       }
@@ -300,6 +350,7 @@ export function Screen({
       window.removeEventListener("online", online)
       unsubscribe()
       send.current = () => {}
+      settle.current = () => {}
       channel = null
       drop(link)
       if (decoder && decoder.state !== "closed") decoder.close()
@@ -556,6 +607,38 @@ export function Screen({
     }
   }, [laptop])
 
+  // The choice of display, or the shape a screen of the pane's own should
+  // have, changed: say so (once the pane has laid itself out again).
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) {
+      first.current = false
+      return
+    }
+    const timer = window.setTimeout(() => settle.current(), 300)
+    return () => clearTimeout(timer)
+  }, [choice, laptop])
+  useEffect(() => {
+    if (choice !== "own") return
+    let timer: number | undefined
+    const resized = () => {
+      clearTimeout(timer)
+      timer = window.setTimeout(() => settle.current(), 600)
+    }
+    window.addEventListener("resize", resized)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener("resize", resized)
+    }
+  }, [choice])
+  const pick = (value: string) => {
+    const next: Choice = value === "auto" || value === "own" ? value : Number(value)
+    if (next === "own") localStorage.setItem(DISPLAY_KEY + device.id, "own")
+    else localStorage.removeItem(DISPLAY_KEY + device.id)
+    setChoice(next)
+  }
+  const listed = displays.filter((d) => d.name !== "own")
+
   const toggleLaptop = () => {
     localStorage.setItem(LAPTOP_KEY, laptop ? "0" : "1")
     setLaptop(!laptop)
@@ -595,6 +678,25 @@ export function Screen({
             <button className="pane-btn" onClick={() => setAttempt((n) => n + 1)} title="Connect again">
               <RefreshCw />
             </button>
+          )}
+          {state === "connected" && displays.length > 0 && (
+            <span className="pane-btn screen-display" title="Which display to show">
+              <Monitor />
+              <select
+                aria-label="Display"
+                value={typeof choice === "number" && !listed.some((d) => d.id === choice) ? "auto" : String(choice)}
+                onChange={(e) => pick(e.target.value)}
+              >
+                <option value="auto">Main display</option>
+                {listed.length > 1 &&
+                  listed.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name === "main" ? "Main" : d.name === "built-in" ? "Built-in" : "Display"} {d.width}×{d.height}
+                    </option>
+                  ))}
+                <option value="own">A screen that fits here</option>
+              </select>
+            </span>
           )}
           <button
             className={"pane-btn" + (laptop ? " on" : "")}
