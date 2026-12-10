@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { ArrowRightToLine, ChevronLeft, CornerDownLeft, Delete, Keyboard, Laptop, Maximize, Monitor, Minimize, RefreshCw, Send, X } from "lucide-react"
+import { ArrowRightToLine, ChevronLeft, CornerDownLeft, Delete, Expand, Keyboard, Laptop, Maximize, Monitor, Minimize, RefreshCw, Send, Shrink, X } from "lucide-react"
 import { getToken } from "./api"
 import type { DesktopTarget } from "./Browser"
 import { lineKind, openDevice, within, RETRY_MS, type DeviceLink } from "./deviceLink"
@@ -408,9 +408,13 @@ export function Screen({
       press = null
     }
 
+    // In laptop mode the picture is a screen, not a touch screen: fingers
+    // work the trackpad and the keys below it, and a stray touch up here
+    // does nothing.
+    const idle = (e: PointerEvent) => laptopOn.current && e.pointerType === "touch"
     const onDown = (e: PointerEvent) => {
-      // In laptop mode the focus stays with the keyboard's field, or the keyboard goes.
-      if (!(laptopOn.current && e.pointerType === "touch")) el.focus()
+      if (idle(e)) return
+      el.focus()
       pointer.current = at(e)
       el.setPointerCapture(e.pointerId)
       if (e.pointerType !== "touch") return now({ t: "down", b: e.button, ...at(e) })
@@ -428,6 +432,7 @@ export function Screen({
       }
     }
     const onMove = (e: PointerEvent) => {
+      if (idle(e)) return
       if (e.pointerType !== "touch") return move(at(e))
       const was = fingers.get(e.pointerId)
       if (!was) return
@@ -441,6 +446,7 @@ export function Screen({
       move(at(e))
     }
     const onUp = (e: PointerEvent) => {
+      if (idle(e) && !fingers.has(e.pointerId)) return
       if (e.pointerType !== "touch") return now({ t: "up", b: e.button, ...at(e) })
       if (!fingers.delete(e.pointerId)) return
       if (scrolling) {
@@ -526,6 +532,37 @@ export function Screen({
     column.classList.add("laptop-full")
     return () => column.classList.remove("laptop-full")
   }, [laptop])
+
+  // The whole screen, where the browser lets a page have it (an iPhone's
+  // Safari doesn't; added to its Home Screen, Loom has it anyway).
+  type Full = { fullscreenElement?: Element | null; webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => void }
+  const fullable = typeof document.documentElement.requestFullscreen === "function" || "webkitRequestFullscreen" in document.documentElement
+  const [full, setFull] = useState(false)
+  useEffect(() => {
+    const changed = () => {
+      const d = document as Document & Full
+      setFull(!!(d.fullscreenElement ?? d.webkitFullscreenElement))
+    }
+    document.addEventListener("fullscreenchange", changed)
+    document.addEventListener("webkitfullscreenchange", changed)
+    return () => {
+      document.removeEventListener("fullscreenchange", changed)
+      document.removeEventListener("webkitfullscreenchange", changed)
+    }
+  }, [])
+  const toggleFull = () => {
+    const d = document as Document & Full
+    if (d.fullscreenElement ?? d.webkitFullscreenElement) {
+      void (d.exitFullscreen?.() ?? d.webkitExitFullscreen?.())
+      return
+    }
+    const column = (canvas.current?.closest(".side-column") ?? canvas.current?.closest(".browser-pane")) as
+      | (HTMLElement & { webkitRequestFullscreen?: () => void })
+      | null
+    if (!column) return
+    if (column.requestFullscreen) column.requestFullscreen().catch(() => {})
+    else column.webkitRequestFullscreen?.()
+  }
 
   // The trackpad.
   useEffect(() => {
@@ -720,7 +757,12 @@ export function Screen({
           >
             <Keyboard />
           </button>
-          {!narrow && (
+          {fullable && (
+            <button className="pane-btn" onClick={toggleFull} title={full ? "Leave full screen" : "Full screen"}>
+              {full ? <Shrink /> : <Expand />}
+            </button>
+          )}
+          {!narrow && !full && (
             <button
               className="pane-btn"
               onClick={onToggleMaximized}

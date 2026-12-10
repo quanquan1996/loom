@@ -1535,6 +1535,8 @@
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   background: var(--bg);
 }
+.side-column:fullscreen { width: 100%; max-width: none; padding: 0; border-left: none; background: var(--bg); display: flex; flex-direction: column; }
+.side-column:-webkit-full-screen { width: 100%; max-width: none; padding: 0; border-left: none; background: var(--bg); display: flex; flex-direction: column; }
 .browser-stage.screen-lid { flex: 0 0 auto; max-height: 55%; }
 .screen-keys {
   --key-h: clamp(30px, 5.6vh, 46px);
