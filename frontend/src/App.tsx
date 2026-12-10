@@ -875,7 +875,7 @@ function App() {
       onUpsertDevice={upsertDevice}
       onOpenDesktop={(d) => {
         if (narrow) setDrawerOpen(false)
-        setDesktop({ id: d.id, name: d.name, port: d.forward?.port })
+        setDesktop({ id: d.id, name: d.name, port: d.forward?.port, os: d.os })
         setSide("desktop")
       }}
       push={push}

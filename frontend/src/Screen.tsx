@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react"
-import { flushSync } from "react-dom"
 import { ArrowRightToLine, ChevronLeft, CornerDownLeft, Delete, Keyboard, Laptop, Maximize, Minimize, RefreshCw, Send, X } from "lucide-react"
 import { getToken } from "./api"
 import type { DesktopTarget } from "./Browser"
 import { lineKind, openDevice, within, RETRY_MS, type DeviceLink } from "./deviceLink"
 import { reportVia, type Via } from "./deviceVia"
+import { ScreenKeys } from "./ScreenKeys"
 import { p2pOn, refreshP2p, subscribeP2p } from "./p2p"
 
 // The screen's messages, both ways: one byte of type, four of length
@@ -20,9 +20,6 @@ const SETTINGS = 12
 const PASTE = 13
 
 const LAPTOP_KEY = "loom_screen_laptop"
-// Kept in the keyboard's field so that Backspace always has something to
-// delete, and so says so: a phone's keyboard reports no key on an empty field.
-const HOLD = "\u200b"
 
 /**
  * A device's screen as H.264 (loom-mac-screen on a Mac, loom-win-screen on a
@@ -39,8 +36,8 @@ const HOLD = "\u200b"
  * this clipboard.
  *
  * Laptop mode, for a phone: the picture above, a crease, and below it a
- * trackpad and the phone's own keyboard, as a laptop is laid out (the
- * keyboard last, where the phone puts it). The trackpad moves the pointer
+ * drawn keyboard (ScreenKeys.tsx) and a trackpad, as a laptop is laid out.
+ * The phone's own keyboard stays a button away. The trackpad moves the pointer
  * from where it is: a tap clicks, two fingers tap for the other button and
  * drag to scroll, a tap and then a drag holds the button down.
  */
@@ -70,7 +67,6 @@ export function Screen({
   const laptopOn = useRef(laptop)
   laptopOn.current = laptop
   const pad = useRef<HTMLDivElement>(null)
-  const keys = useRef<HTMLInputElement>(null)
   // Where the pointer is on the picture, 0…1 each way, for the trackpad to move from.
   const pointer = useRef({ x: 0.5, y: 0.5 })
 
@@ -557,27 +553,10 @@ export function Screen({
     }
   }, [laptop])
 
-  // The phone's keyboard, through a field of its own: what it writes goes
-  // over as text as it is written (an input method's, once it is chosen),
-  // and a deletion as Backspace.
-  const composing = useRef(false)
-  const typed = () => {
-    const el = keys.current
-    if (!el || composing.current) return
-    const v = el.value
-    if (!v.startsWith(HOLD)) tap("Backspace")
-    else if (v.length > HOLD.length) send.current(INPUT, { t: "text", s: v.slice(HOLD.length) })
-    el.value = HOLD
-  }
   const toggleLaptop = () => {
-    const next = !laptop
-    localStorage.setItem(LAPTOP_KEY, next ? "1" : "0")
-    // Rendered at once, so the focus (and with it the keyboard) is still the tap's doing.
-    flushSync(() => setLaptop(next))
-    if (next) keys.current?.focus()
+    localStorage.setItem(LAPTOP_KEY, laptop ? "0" : "1")
+    setLaptop(!laptop)
   }
-  // A button that leaves the keyboard up: the field keeps the focus.
-  const hold = (e: React.PointerEvent) => e.preventDefault()
 
   const tap = (code: string) => {
     send.current(INPUT, { t: "key", code, down: true })
@@ -617,19 +596,17 @@ export function Screen({
           <button
             className={"pane-btn" + (laptop ? " on" : "")}
             onClick={toggleLaptop}
-            title="Laptop mode: the screen above, a trackpad and this device's keyboard below"
+            title="Laptop mode: the screen above, a keyboard and a trackpad below"
           >
             <Laptop />
           </button>
-          {!laptop && (
-            <button
-              className={"pane-btn" + (typing ? " on" : "")}
-              onClick={() => setTyping((t) => !t)}
-              title="Type text into the screen"
-            >
-              <Keyboard />
-            </button>
-          )}
+          <button
+            className={"pane-btn" + (typing ? " on" : "")}
+            onClick={() => setTyping((t) => !t)}
+            title="Type text with this device's own keyboard"
+          >
+            <Keyboard />
+          </button>
           {!narrow && (
             <button
               className="pane-btn"
@@ -646,7 +623,7 @@ export function Screen({
           )}
         </span>
       </div>
-      {typing && !laptop && (
+      {typing && (
         <form
           className="browser-type"
           onSubmit={(e) => {
@@ -695,38 +672,12 @@ export function Screen({
       {laptop && (
         <>
           <div className="screen-crease" aria-hidden />
+          <ScreenKeys
+            mac={device.os !== "windows"}
+            onKey={(code, down) => send.current(INPUT, { t: "key", code, down })}
+          />
           <div className="screen-pad" ref={pad}>
             <span>Trackpad</span>
-          </div>
-          <div className="browser-type screen-keys">
-            <input
-              ref={keys}
-              defaultValue={HOLD}
-              onInput={typed}
-              onCompositionStart={() => (composing.current = true)}
-              onCompositionEnd={() => {
-                composing.current = false
-                typed()
-              }}
-              onKeyDown={(e) => {
-                if (e.key !== "Enter" || composing.current) return
-                e.preventDefault()
-                tap("Enter")
-              }}
-              onFocus={(e) => e.currentTarget.setSelectionRange(e.currentTarget.value.length, e.currentTarget.value.length)}
-              placeholder="Keyboard"
-              enterKeyHint="enter"
-              autoCapitalize="off"
-              autoCorrect="off"
-              autoComplete="off"
-              spellCheck={false}
-            />
-            <button type="button" className="pane-btn" onPointerDown={hold} onClick={() => tap("Escape")} title="Escape">
-              esc
-            </button>
-            <button type="button" className="pane-btn" onPointerDown={hold} onClick={() => tap("Tab")} title="Tab">
-              <ArrowRightToLine />
-            </button>
           </div>
         </>
       )}

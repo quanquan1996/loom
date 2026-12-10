@@ -85,7 +85,7 @@ function pasteInto(c: RFB, text: string) {
 const SMOOTH_KEY = "loom_vnc_smooth"
 
 /** One of the user's devices whose screen the pane shows instead, over its forwarded port. */
-export type DesktopTarget = { id: string; name: string; port?: number }
+export type DesktopTarget = { id: string; name: string; port?: number; os?: string | null }
 
 /**
  * Loom's own browser — the Chromium that agents drive over CDP — shown here so
