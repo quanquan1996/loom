@@ -17,9 +17,9 @@ defmodule Loom.Agent.Session do
   is working is handed straight over rather than queued: the point of typing "no,
   not like that" is that it lands before the work is finished.
 
-  The queue therefore exists for the two statuses with no turn to join:
-  `:classifying`, where a new session's first message waits for its project and
-  whatever follows goes out with it, and `:interrupted`. Parked messages wait,
+  The queue therefore exists for the statuses with no turn to join:
+  `:interrupted`, and `:classifying` as an older Loom saved it (the first
+  message no longer waits for its project: see `classify/2`). Parked messages wait,
   and go out merged with whatever the user types next; three things said at once should reach the model together,
   because the third is usually the one that overrules the first two.
 
@@ -112,10 +112,6 @@ defmodule Loom.Agent.Session do
 
   # A new session nothing is written in goes after this; see `unused?/1`.
   @unused_ms :timer.minutes(5)
-
-  # How long a first message waits for `Loom.Projects.Classifier` before the
-  # turn starts where the session already is. It answers in about two seconds.
-  @classify_timeout_ms :timer.seconds(15)
 
   # What counts as the session being used, for `last_active_at`. Not `:status`:
   # a restart restores every session, and must not make them all "just now".
@@ -693,8 +689,10 @@ defmodule Loom.Agent.Session do
       # The last `Loom.Whereabouts` line the backend was given, so it is told
       # where the user writes from only when that changes.
       where_told: nil,
-      # Set while the first message waits to be filed into a project.
+      # Set while `Loom.Projects.Classifier` is out on the first message.
       classifying: nil,
+      # Its answer, when it came mid-turn: moved into once the turn ends.
+      pending_project: nil,
       title: nil,
       # Who gave it: "auto" (the first message), "user", "tidy" (`retitle/2`),
       # or nil for a session from before this was kept.
@@ -1175,23 +1173,29 @@ defmodule Loom.Agent.Session do
     {:noreply, state}
   end
 
-  # The first message's project, or the timeout: whichever comes first starts
-  # the turn. The other finds the token gone and is dropped.
-  # Only while still `:classifying`: an interrupt meanwhile parked the
-  # message, and a late answer must not start a turn behind the user's back.
-  def handle_info(
-        {:classified, token, project_id},
-        %{status: :classifying, classifying: token} = state
-      ) do
+  # The first message's project. It is asked for alongside the first turn, not
+  # before it, so the answer usually lands mid-turn: kept, and moved into when
+  # the turn ends (`finish_turn/1`), the way a move by hand is. A session the
+  # user filed meanwhile stays where they put it.
+  # Restored from an older Loom's `:classifying`, the parked message goes out.
+  def handle_info({:classified, token, project_id}, %{classifying: token} = state) do
     state = %{state | classifying: nil}
 
     state =
-      case project_of(project_id) do
-        nil -> state
-        project -> relocate_to(state, project, true)
+      case {state.project_id, project_of(project_id)} do
+        {nil, nil} -> state
+        {nil, project} -> %{state | pending_project: project}
+        _ -> state
       end
 
-    {:noreply, drain(state)}
+    state =
+      cond do
+        state.status == :classifying -> drain(move_pending(state))
+        busy(state.status) -> state
+        true -> move_pending(state)
+      end
+
+    {:noreply, state}
   end
 
   def handle_info({:classified, _token, _project_id}, state), do: {:noreply, state}
@@ -1443,6 +1447,10 @@ defmodule Loom.Agent.Session do
         Loom.Projects.Classifier
       )
 
+  # The turn starts at once; the classifier answers in a few seconds, and
+  # waiting for it before the first word looked like a hang.
+  defp classify(state, _text) when state.classifying != nil, do: drain(state)
+
   defp classify(state, text) do
     token = make_ref()
     session = self()
@@ -1453,9 +1461,13 @@ defmodule Loom.Agent.Session do
       send(session, {:classified, token, module.classify(text, projects)})
     end)
 
-    Process.send_after(self(), {:classified, token, nil}, @classify_timeout_ms)
-    set_status(%{state | classifying: token}, :classifying)
+    drain(%{state | classifying: token})
   end
+
+  defp move_pending(%{pending_project: nil} = state), do: state
+
+  defp move_pending(%{pending_project: project} = state),
+    do: relocate_to(%{state | pending_project: nil}, project, true)
 
   # Into `project`, or out of any with nil: the backend carries on from the
   # new cwd, is told what changed ahead of its next message, and the transcript
@@ -1566,7 +1578,7 @@ defmodule Loom.Agent.Session do
   # its own, and the reason `:interrupted` has to be a distinct status: it must
   # not reach here.
   defp finish_turn(state) do
-    state = %{state | turns: state.turns + 1}
+    state = move_pending(%{state | turns: state.turns + 1})
 
     if state.queue == [] do
       state |> set_status(:idle) |> announce_turn_end() |> schedule_release() |> schedule_recap()
@@ -1627,7 +1639,7 @@ defmodule Loom.Agent.Session do
   # and every client shows each as its own "interrupted" line. Any pending
   # classification is dropped with the token, so its answer is ignored.
   defp interrupted(state, message) do
-    state = %{state | status: :interrupted, classifying: nil}
+    state = %{state | status: :interrupted}
 
     state
     |> emit(:status, %{status: :interrupted, queued: length(state.queue), message: message})
