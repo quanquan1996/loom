@@ -3,10 +3,9 @@ defmodule Loom.Projects.Classifier do
   Which of the user's projects a new session's first message belongs to, if
   any.
 
-  A `Loom.OneShot`, told the projects and asked for one id or `NONE`. About
-  two seconds, which is why it runs *before* the first turn rather than after
-  it: the session then starts in the project's workspace with its
-  instructions in the system prompt, as if it had been made there. See
+  A `Loom.OneShot`, told the projects and asked for one id or `NONE`. It runs
+  alongside the first turn, not before it (a wait before the first word looked
+  like a hang); the session moves into the project when that turn ends. See
   `Loom.Agent.Session`.
 
   Anything that goes wrong — no `claude`, a timeout, an answer that is not one

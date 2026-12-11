@@ -220,7 +220,7 @@ defmodule LoomWeb.ProjectControllerTest do
   end
 
   describe "filing a new session's first message" do
-    test "into the project it belongs to, before the turn starts", %{conn: conn} do
+    test "the turn starts at once, and moves into the project when it ends", %{conn: conn} do
       %{"id" => pid, "workspace" => ws} =
         create_project(conn, %{name: "Blog", instructions: "Casual."})
 
@@ -230,79 +230,65 @@ defmodule LoomWeb.ProjectControllerTest do
         conn |> post(~p"/api/agents", %{backend: "claude_code"}) |> json_response(201)
 
       {:ok, :started} = Agent.submit(id, "five titles for a post on hiking")
-      # Typed while it waits: goes out with the first.
-      {:ok, :queued} = Agent.submit(id, "and keep them short")
+      # No waiting for the classifier: the first word is the turn's.
+      assert BackendStub.await_turn() == "five titles for a post on hiking"
+      # Its answer lands mid-turn and waits for the turn to end.
+      Process.sleep(60)
+      refute_received {:stub_relocated, _, _}
+      assert Agent.info(id).project_id == nil
+
+      [{session, _}] = Registry.lookup(Loom.Agent.Registry, id)
+      send(session, {:stub, [{:event, :turn_done, %{}}]})
 
       assert_receive {:stub_relocated, ^ws, instructions}
       assert instructions =~ "Casual."
-      text = BackendStub.await_turn()
-      assert text =~ "five titles for a post on hiking"
-      assert text =~ "and keep them short"
       assert Agent.info(id).project_id == pid
 
       {:ok, %{events: events}} = Agent.attach(id)
 
       assert %{payload: %{project_id: ^pid, name: "Blog", auto: true}} =
                Enum.find(events, &(&1.kind == :project_moved))
-    end
 
-    test "the queue a waiting first message showed is cleared when its turn starts", %{
-      conn: conn
-    } do
-      create_project(conn, %{name: "Blog"})
-      with_classifier(nil)
-
-      %{"id" => id} =
-        conn |> post(~p"/api/agents", %{backend: "claude_code"}) |> json_response(201)
-
-      {:ok, :started} = Agent.submit(id, "what is 2 + 2")
-      # A client joining now sees the message waiting in the queue...
-      assert {:ok, %{meta: %{queue: [_]}}} = Agent.attach(id)
-      assert BackendStub.await_turn() == "what is 2 + 2"
-
-      # ...and must be told it went out, though the status never changed.
-      {:ok, %{events: events, meta: meta}} = Agent.attach(id)
-      assert meta.queue == []
-      assert %{payload: %{messages: []}} = events |> Enum.filter(&(&1.kind == :queue)) |> List.last()
-    end
-
-    test "while it waits the session says so, and stopping it starts nothing", %{conn: conn} do
-      create_project(conn, %{name: "Blog"})
-      with_classifier(nil)
-
-      %{"id" => id} =
-        conn |> post(~p"/api/agents", %{backend: "claude_code"}) |> json_response(201)
-
-      {:ok, :started} = Agent.submit(id, "hello")
-      assert Agent.info(id).status == :classifying
-      :ok = Agent.interrupt(id)
-
-      # The classifier's answer arrives after the stop and must not start a
-      # turn behind the user's back.
-      BackendStub.refute_turn(150)
-      assert %{status: :interrupted, queue: [_]} = Agent.info(id)
-    end
-
-    test "stopped while it waits, the next message continues with it", %{conn: conn} do
-      create_project(conn, %{name: "Blog"})
-      with_classifier(nil)
-
-      %{"id" => id} =
-        conn |> post(~p"/api/agents", %{backend: "claude_code"}) |> json_response(201)
-
-      {:ok, :started} = Agent.submit(id, "why is the largest tier slow")
-      :ok = Agent.interrupt(id)
-      # Typed while the stopped classification is still out: it continues the
-      # session, going out with the first message, rather than waiting on it.
-      {:ok, :started} = Agent.submit(id, "rt")
+      # The next message is told about the move.
+      {:ok, :started} = Agent.submit(id, "again")
       text = BackendStub.await_turn()
-      assert text =~ "why is the largest tier slow"
-      assert text =~ "rt"
+      assert text =~ "Note from Loom"
+      assert String.ends_with?(text, "again")
+    end
 
-      {:ok, %{events: events}} = Agent.attach(id)
+    test "an answer after a short turn moves it at once", %{conn: conn} do
+      %{"id" => pid, "workspace" => ws} = create_project(conn, %{name: "Blog"})
+      with_classifier(pid)
 
-      assert [_one] =
-               Enum.filter(events, &(&1.kind == :status and &1.payload.status == :interrupted))
+      %{"id" => id} =
+        conn |> post(~p"/api/agents", %{backend: "claude_code"}) |> json_response(201)
+
+      {:ok, :started} = Agent.submit(id, "hi")
+      BackendStub.await_turn()
+      [{session, _}] = Registry.lookup(Loom.Agent.Registry, id)
+      send(session, {:stub, [{:event, :turn_done, %{}}]})
+
+      assert_receive {:stub_relocated, ^ws, _}
+      assert Agent.info(id).project_id == pid
+    end
+
+    test "a session the user filed meanwhile stays where they put it", %{conn: conn} do
+      %{"id" => pid} = create_project(conn, %{name: "Blog"})
+      %{"id" => mine, "workspace" => ws} = create_project(conn, %{name: "Mine"})
+      with_classifier(pid)
+
+      %{"id" => id} =
+        conn |> post(~p"/api/agents", %{backend: "claude_code"}) |> json_response(201)
+
+      {:ok, :started} = Agent.submit(id, "hi")
+      BackendStub.await_turn()
+      :ok = Agent.interrupt(id)
+      :ok = Agent.move(id, mine)
+      assert_receive {:stub_relocated, ^ws, _}
+
+      Process.sleep(60)
+      refute_received {:stub_relocated, _, _}
+      assert Agent.info(id).project_id == mine
     end
 
     test "nowhere when no project fits, and only for the first message", %{conn: conn} do

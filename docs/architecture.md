@@ -182,12 +182,14 @@ standing instructions, like ChatGPT's projects.
   2.1.312) — so a move or an edit goes ahead of the next message the backend
   gets instead, once, marked as Loom's and not shown.
 - **New sessions are filed.** A session's first message, outside any project
-  while projects exist, waits for `Loom.Projects.Classifier`: one `claude -p`
-  on haiku, without tools, settings or persistence, asked for a project id or
-  `NONE` (about 2 s). A match moves the session before the turn starts, so it
-  begins in the workspace with the instructions in its system prompt. 15 s
-  without an answer starts the turn where it is. The transcript says so
-  (`project_moved`, `auto: true`), and the session menu moves it back.
+  while projects exist, starts its turn at once and is also handed to
+  `Loom.Projects.Classifier`: one `claude -p` on haiku, without tools,
+  settings or persistence, asked for a project id or `NONE` (a few seconds).
+  Waiting for it before the first turn looked like a hang on a phone, so it
+  no longer does: a match is kept and the session moves when the turn ends,
+  like a move by hand, the next message carrying the notice. A session the
+  user filed meanwhile stays put. The transcript says so (`project_moved`,
+  `auto: true`), and the session menu moves it back.
 - **The sidebar lists overlap.** Each project lists its sessions, and the
   session list holds every session, pinned ones first (`pinned` on `PATCH`).
 - **Deleting a project deletes its sessions and its workspace.**
