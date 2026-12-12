@@ -49,8 +49,12 @@ commits on top. It does not track upstream.
   employees with budgets and KPIs, a nightly Sleep that tidies memory, and a
   bell where they ask for your decision.
 - **Your own machines as tools.** macOS, Linux, WSL, native Windows and
-  Android join with one line (or one APK); remove a device and it uninstalls
-  itself.
+  Android join with one line (or one APK); see and drive a device's screen
+  from the side pane, direct over P2P when the networks allow; remove a device
+  and it uninstalls itself.
+- **Apps of your own.** Small web apps — a vocabulary trainer, a course —
+  served behind your sign-in, with Loom's agents, data, schedules and
+  reminders to call on.
 - **Organised, not just a list.** Projects with a shared workspace, pinning,
   incognito chats, Continue-in-new-chat, and automatic retitling and archiving.
 
@@ -73,7 +77,9 @@ commits on top. It does not track upstream.
 | Meetings | — | **Meeting mode**: live transcript in the browser or on the server (mic + shared screen), hints every ~30 s, minutes at the end, hotwords the agent learns |
 | Home | — | **loom-home**: an MQTT broker in `loom-node` and a voice server for xiaozhi-protocol robots that control home devices by speech |
 | Housekeeping | — | `loom-tidy` / `loom-retitle`: retitle, archive, merge sessions, on a schedule |
-| Devices (`loom-node`) | macOS, Linux, WSL | **+ native Windows, + Android** (one APK, screen control), device icons, self-uninstall on removal, install-code brute-force lock |
+| Devices (`loom-node`) | macOS, Linux, WSL | **+ native Windows, + Android** (one APK, screen control), a **Screen pane** (H.264, laptop mode, display picker) and VNC, **P2P** direct channels and tunnels, self-uninstall on removal, install-code brute-force lock |
+| Apps | — | **Your own web apps** under `/apps/<id>/`: Loom's agents, data in a project folder, schedules, reminders in the bell, offline on a phone |
+| Voice | — | **Voice chat** with Antigravity, live captions |
 | Browser | Desktop window | + a **phone-shaped** window and stream |
 | Deploy | `rel/deploy.sh` | **`rel/ship.sh`**: ships committed code only, never older than what is live, lists the commits and waits for `--yes` |
 
@@ -216,6 +222,27 @@ phone, and agents in any session can work on that machine as you.
   Install codes last a day, and 20 wrong codes in 2 minutes void them all.
   Removing a device makes `loom-node` uninstall itself and delete its scratch
   space and logs. Everything a device runs is logged on that device.
+- **Its screen in the side pane**: switch on **forward** for the device and
+  open its screen — the **Screen pane** (H.264, from a screen program on port
+  5960) with mouse, touch, keys and the clipboard both ways, a **laptop mode**
+  that draws a MacBook's keyboard and trackpad under the picture, and a choice
+  of display, including one made to fit the pane; or the **VNC pane** for a
+  Mac's Screen Sharing or a VNC server. Only ports the device allows, only on
+  its loopback, off after 30 idle minutes.
+- **P2P**: with it on in Settings, panes go straight to the device over WebRTC
+  and fall back to loom's relay; **P2P tunnels** join a port on one device to
+  a port on another, an hour at a time.
+
+### Apps
+
+Small web apps of your own — a vocabulary trainer, a language course — that
+Loom serves under `/apps/<id>/` behind your sign-in and lists under **Apps** in
+the sidebar. An app is a directory (manifest, static frontend, prompts); its
+page calls Loom's agents, keeps data in its project's folder (top readable by
+an AI, so a chat in the project sees it), books scheduled jobs and sends
+reminders to the bell's **Reminders** tab. It opens in the main column, the
+whole window or a window of its own, and works offline from a phone's Home
+Screen. See [docs/apps.md](docs/apps.md).
 
 ### Browser
 

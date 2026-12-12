@@ -7,6 +7,7 @@ that ran live. Format after [Keep a Changelog](https://keepachangelog.com/).
 
 | Version | Date | Theme |
 | --- | --- | --- |
+| [0.8.0](#080--2026-12-12) | 2026-12-12 | Apps, a device's screen in a pane (H.264, laptop mode), P2P, voice chat with agy, meeting transcription on the server |
 | [0.7.0](#070--2026-11-21) | 2026-11-21 | Six agents with switches, terminals on your devices, passkey sign-in, a bell that acts, large attachments |
 | [0.6.0](#060--2026-11-04) | 2026-11-04 | Reference a chat, share as an image, titles that keep up, a session per bell notice, security fixes |
 | [0.5.0](#050--2026-11-03) | 2026-11-03 | Meeting mode, hiring in a chat, hard employee permissions, only the bell rings, loom-home |
@@ -16,6 +17,8 @@ that ran live. Format after [Keep a Changelog](https://keepachangelog.com/).
 | [0.1.0](#010--2026-10-28) | 2026-10-28 | Upstream base |
 
 ## [Unreleased]
+
+## [0.8.0] – 2026-12-12
 
 ### Added
 - **Apps.** Small web applications of your own — a vocabulary trainer, a
@@ -46,15 +49,62 @@ that ran live. Format after [Keep a Changelog](https://keepachangelog.com/).
   devices, which device you are probably on and whether you are at home (devices
   listed under `home` in `~/.loom/places.json`). Told again only when it changes,
   so the agent can tell what it can do itself from what needs your hands.
-- **Port forwarding and VNC for your devices.** Under Devices, each device has a
-  **forward** switch (a port on the device's own loopback, 5900 by default) and a
-  separate **VNC** button that opens the device's screen in the side pane, through
-  noVNC, over the connection `loom-node` already keeps — nothing is opened on the
-  home router. The switch is off when loom starts and goes off after 30 minutes
-  without keys or pointer. The device decides what may be forwarded:
-  `forward_ports` in its `loom-node` config (unset = `[5900]`, `[]` = off), only
-  ever on 127.0.0.1. A Mac needs Screen Sharing on; Windows a VNC server such as
-  TightVNC listening on loopback.
+- **A device's screen, in a pane.** Under Devices, each device has a
+  **forward** switch for a port on the device's own loopback, carried over the
+  connection `loom-node` already keeps — nothing is opened on the home router.
+  It is off when loom starts and goes off after 30 minutes without keys or
+  pointer; the device decides what may be forwarded (`forward_ports` in its
+  `loom-node` config, only ever 127.0.0.1).
+  - **Screen pane** (port 5960, a screen program on the device such as
+    upstream's `loom-mac-screen`): H.264 decoded by the browser, mouse, touch
+    (one finger the pointer, two scroll), keys by position, a phone's text
+    from a field, the clipboard both ways. **Laptop mode** draws a MacBook
+    below the picture — the keyboard key for key and a 3:2 trackpad, no touch
+    on the picture — fills the window and goes full screen from a corner
+    button. **Monitor** picks the display: the main one, another of the
+    device's, or one made to fit the pane; remembered per device.
+  - **VNC pane** (any other port, 5900 by default; a Mac's Screen Sharing or a
+    VNC server on Windows) through noVNC, with the clipboard both ways and a
+    **Smooth** switch (coarser JPEG, harder compression) for video.
+- **Peer-to-peer.** With Settings → P2P on (off until turned on), the screen
+  and VNC panes try a direct WebRTC channel to the device first and fall back
+  to loom's relay, shown as direct or relay; guessed ports get through a
+  symmetric NAT. **P2P tunnels** in Settings save a port on one device's
+  127.0.0.1 that reaches a port on another's, carried straight between the two,
+  switched on for 60 minutes at a time (`loom-p2p`, copied to a device on first
+  use; `loom-node` unchanged).
+- **Voice chat with Antigravity.** New chat → Voice chat → Antigravity talks
+  out loud through agy's live voice mode, with live captions; what was said
+  lands in the chat when the call ends.
+- **Meeting transcription on the server.** Settings → Meeting transcription
+  can move recognition off the phone: the page only captures and sends audio,
+  and the server runs sherpa-onnx (Silero VAD, Qwen3-ASR or SenseVoice, speaker
+  embeddings) with nothing but `python3` there. Audio is held through network
+  gaps of up to 10 minutes. The screen stays awake while a meeting runs.
+- **Plan usage per agent.** Tap an agent in Settings → Backend agents to see
+  its plan usage — Antigravity's weekly and 5-hour buckets, Kiro's credits and
+  reset date — with Refresh.
+- **Model menus follow the CLI.** Antigravity's and Kiro's menus come from
+  `agy models` and `kiro --list-models`, asked as the menu opens.
+- **ACP agents find your rules, memory and skills.** Every Kiro, Antigravity,
+  CodeBuddy and Grok session is told where they are.
+
+### Changed
+- **Fast with many sessions.** The page gets a window of sessions (pinned,
+  busy, the last hour, each project's newest, the 30 newest) instead of all of
+  them (1,491 sessions were 2.7 MB per load); Recents pages in the rest as you
+  scroll.
+- **A first message starts at once.** It no longer waits to be sorted into a
+  project; that happens alongside, and the session moves when the turn ends.
+- **A notice's session gets the brief itself**, not a pointer to it.
+- `rel/ship.sh` lists other installs (`refs/deploy/<name>`) behind live after a
+  full ship.
+
+### Fixed
+- Stopping a first message no longer swallows the next one.
+- `loom-node` answers ahead of stream bytes, so commands stay quick while a
+  screen streams.
+- Tests never touch the real `~/.loom` (home is a temp dir under `MIX_ENV=test`).
 
 ## [0.7.0] – 2026-11-21
 
