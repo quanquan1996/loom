@@ -70,9 +70,12 @@ defmodule Loom.Nodes do
   def list(server \\ @name), do: GenServer.call(server, :list)
 
   @doc """
-  The devices online now with the public address each connected from:
-  `[%{name:, os:, ip:}]`. In memory only, like `online`; for
-  `Loom.Whereabouts`.
+  The public addresses devices connected from, for `Loom.Whereabouts`:
+  `[%{name:, os:, ip:, recent:}]`. `ip` is where a device online now is
+  connected from (nil when offline); `recent` every address it was seen at in
+  the last day, `ip` included. A home on both IPv4 and IPv6 shows up under
+  either, depending on which a device happened to dial in over, so a device
+  that stays put vouches for all of them. In memory only, like `online`.
   """
   def addresses(server \\ @name), do: GenServer.call(server, :addresses)
 
@@ -215,6 +218,7 @@ defmodule Loom.Nodes do
        wipes: wipes,
        online: %{},
        ips: %{},
+       seen: %{},
        codes: %{},
        misses: [],
        forwards: %{}
@@ -223,12 +227,16 @@ defmodule Loom.Nodes do
 
   @impl true
   def handle_call(:addresses, _from, state) do
+    seen = prune_seen(state.seen)
+
     found =
-      for {id, ip} <- state.ips, Map.has_key?(state.online, id), node = state.nodes[id], node do
-        %{name: node.name, os: node.os, ip: ip}
+      for id <- Enum.uniq(Map.keys(state.ips) ++ Map.keys(seen)), node = state.nodes[id], node do
+        ip = if Map.has_key?(state.online, id), do: state.ips[id]
+        recent = Enum.uniq(Enum.reject([ip], &is_nil/1) ++ Map.keys(Map.get(seen, id, %{})))
+        %{name: node.name, os: node.os, ip: ip, recent: recent}
       end
 
-    {:reply, found, state}
+    {:reply, found, %{state | seen: seen}}
   end
 
   def handle_call(:list, _from, state) do
@@ -382,7 +390,7 @@ defmodule Loom.Nodes do
           })
 
         state = %{state | online: Map.put(state.online, id, {pid, ref})}
-        state = %{state | ips: put_ip(state.ips, id, info["ip"])}
+        state = %{state | ips: put_ip(state.ips, id, info["ip"]), seen: put_seen(state.seen, id, info["ip"])}
         state = put_in(state.nodes[id], merged)
         # Skip the full-registry re-encode and rewrite when nothing persisted
         # has actually changed, so a reconnect loop cannot drive one disk
@@ -519,6 +527,25 @@ defmodule Loom.Nodes do
 
   defp put_ip(ips, id, ip) when is_binary(ip), do: Map.put(ips, id, ip)
   defp put_ip(ips, id, _ip), do: Map.delete(ips, id)
+
+  # Addresses are dynamic: a day is long enough to span a device's reconnects
+  # and short enough that last week's address, now someone else's, is gone.
+  @seen_ms :timer.hours(24)
+
+  defp put_seen(seen, id, ip) when is_binary(ip),
+    do: Map.update(seen, id, %{ip => System.system_time(:millisecond)}, &Map.put(&1, ip, System.system_time(:millisecond)))
+
+  defp put_seen(seen, _id, _ip), do: seen
+
+  defp prune_seen(seen) do
+    cutoff = System.system_time(:millisecond) - @seen_ms
+
+    for {id, ips} <- seen,
+        kept = for({ip, at} <- ips, at >= cutoff, into: %{}, do: {ip, at}),
+        kept != %{},
+        into: %{},
+        do: {id, kept}
+  end
 
   defp summary(node, state) do
     node

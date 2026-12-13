@@ -40,6 +40,23 @@ defmodule Loom.WhereaboutsTest do
     refute line =~ "home"
   end
 
+  test "home reached over IPv4 while the home devices dialled in over IPv6" do
+    devices = [
+      %{name: "MacMiniM6", os: "darwin", ip: "2408:8256:d97:a81::5", recent: ["2408:8256:d97:a81::5", "120.85.170.87"]},
+      %{name: "WorkM3Pro", os: "darwin", ip: "120.85.170.87", recent: ["120.85.170.87"]}
+    ]
+
+    line = Whereabouts.describe("120.85.170.87", @iphone, devices, ["MacMiniM6"])
+    assert line =~ "at home; on the same network as WorkM3Pro."
+    refute line =~ "not at home"
+  end
+
+  test "an offline home device's earlier address still says home, but not which device" do
+    devices = [%{name: "HomeWindows", os: "windows", ip: nil, recent: ["112.94.214.61"]}]
+    line = Whereabouts.describe("112.94.214.61", @win_edge, devices, ["HomeWindows"])
+    assert line =~ "Edge, at home."
+  end
+
   test "no address, no line" do
     assert Whereabouts.describe(nil, @iphone, @devices, @home) == nil
   end

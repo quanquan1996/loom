@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import type { Channel } from "phoenix"
-import { getSocket } from "./socket"
+import { checkConnection, getSocket } from "./socket"
 import { attachmentUrl, seedBlobUrl, uploadAgentFiles, whenCreated, whenMade } from "./api"
 import type { LocalFile } from "./useAttachments"
 import {
@@ -49,6 +49,10 @@ function remember(id: string, t: Transcript) {
 // Longer than phoenix.js's 10 s: on a weak connection a slow ack is common,
 // and a message marked failed that then arrives only looks broken.
 const SUBMIT_TIMEOUT_MS = 20_000
+// An ack slower than this has the socket checked (see `checkConnection`). A
+// dead one is replaced, the channel rejoins, and the rejoin sends the message
+// again — well within SUBMIT_TIMEOUT_MS, so it never shows as not got through.
+const SLOW_ACK_MS = 3_000
 
 // What did not get through, per session, on this device: a reload, or an app
 // the phone killed in the background, must not lose what the user typed.
@@ -137,6 +141,11 @@ export function useAgent(
   // For the cache, written on unmount.
   const transcriptRef = useRef(transcript)
   transcriptRef.current = transcript
+  // Messages pushed and not yet answered, each with its latest attempt: a
+  // rejoin sends them again (the server drops one it already has), and only
+  // the latest attempt's timeout may mark the bubble.
+  const inFlightRef = useRef(new Map<string, number>())
+  const pushRef = useRef<(p: PendingMessage) => void>(() => {})
   // Bumped to join again from nothing when the cache turns out to be wrong.
   const [epoch, setEpoch] = useState(0)
 
@@ -229,6 +238,15 @@ export function useAgent(
           // ours, not the server's, and its events clear the ones that arrived.
           setTranscript((t) => applySnapshot(snapshot, merge ? t : { ...emptyTranscript, pending: t.pending }))
           setJoinError(null)
+          // Back after a lost connection: what was on its way may have been
+          // lost with it. Once the snapshot is in, so one that did arrive is
+          // no longer pending.
+          if (wasJoined && inFlightRef.current.size)
+            setTimeout(() => {
+              if (channelRef.current !== channel) return
+              for (const p of transcriptRef.current.pending)
+                if (!p.failed && inFlightRef.current.has(p.clientMsgId)) pushRef.current(p)
+            }, 0)
         })
         .receive("error", (resp: { reason?: string }) =>
           setJoinError(resp?.reason ?? "join failed"),
@@ -279,6 +297,14 @@ export function useAgent(
       return
     }
 
+    const attempt = (inFlightRef.current.get(p.clientMsgId) ?? 0) + 1
+    inFlightRef.current.set(p.clientMsgId, attempt)
+    const latest = () => inFlightRef.current.get(p.clientMsgId) === attempt
+    const settle = () => {
+      if (latest()) inFlightRef.current.delete(p.clientMsgId)
+    }
+    const slow = setTimeout(() => latest() && checkConnection(), SLOW_ACK_MS)
+
     channel
       .push(
         "submit",
@@ -293,14 +319,27 @@ export function useAgent(
         SUBMIT_TIMEOUT_MS,
       )
       .receive("ok", (reply: { status?: string }) => {
+        clearTimeout(slow)
+        settle()
         // It had already arrived; the `:user` event we have is the bubble.
         if (reply?.status === "duplicate") setTranscript((t) => dropPending(t, p.clientMsgId))
       })
-      .receive("error", (resp: { reason?: string }) => fail(resp?.reason ?? "the server refused it"))
+      .receive("error", (resp: { reason?: string }) => {
+        clearTimeout(slow)
+        if (!latest()) return
+        settle()
+        fail(resp?.reason ?? "the server refused it")
+      })
       // phoenix.js still sends a push that timed out once the channel is back,
       // so a message marked here can arrive after all; its event clears it.
-      .receive("timeout", () => fail("no answer — the connection may be weak"))
+      .receive("timeout", () => {
+        clearTimeout(slow)
+        if (!latest()) return
+        settle()
+        fail("no answer — the connection may be weak")
+      })
   }, [])
+  pushRef.current = push
 
   // One go at a pending message. Its bubble is already on screen; this only
   // decides whether it ends up marked. Files still on this device go up first,

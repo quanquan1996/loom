@@ -13,7 +13,9 @@ defmodule Loom.Whereabouts do
   Same network means the same IPv4 address (one NAT) or the same IPv6 /64
   (one LAN). A device on that network running the browser's OS is probably
   the one the user sits at. "At home" means sharing a network with a device
-  listed under `home` in `~/.loom/places.json`:
+  listed under `home` in `~/.loom/places.json` — now, or at any address it
+  connected from in the last day (`Loom.Nodes.addresses/0`), since a home
+  has an IPv4 and an IPv6 network and each device dials in over just one:
 
       {"home": ["MacMiniM6", "HomeWindows"]}
 
@@ -37,7 +39,11 @@ defmodule Loom.Whereabouts do
     with ip when is_binary(ip) <- ip,
          {:ok, addr} <- :inet.parse_address(String.to_charlist(ip)) do
       near = for d <- devices, same_network?(addr, d.ip), do: d
-      at_home = Enum.any?(near, &(&1.name in home))
+
+      at_home =
+        Enum.any?(devices, fn d ->
+          d.name in home and Enum.any?([d.ip | Map.get(d, :recent, [])], &same_network?(addr, &1))
+        end)
       os = os_of(ua || "")
       at = for d <- near, os != nil and d.os == os, do: d.name
 

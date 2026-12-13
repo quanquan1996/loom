@@ -196,6 +196,28 @@ defmodule LoomWeb.NodeTest do
     end
   end
 
+  describe "addresses" do
+    test "a device's address outlasts its connection, its current one does not" do
+      {node, token} = register()
+      info = %{peer_data: %{address: {120, 85, 170, 87}, port: 1}}
+      {:ok, socket} = connect(NodeSocket, %{"token" => token}, connect_info: info)
+      {:ok, _, socket} = subscribe_and_join(socket, "node", %{"os" => "darwin"})
+
+      assert [%{ip: "120.85.170.87", recent: ["120.85.170.87"]}] =
+               Enum.filter(Nodes.addresses(), &(&1.name == node.name))
+
+      Process.unlink(socket.channel_pid)
+      ref = Process.monitor(socket.channel_pid)
+      Process.exit(socket.channel_pid, :kill)
+      assert_receive {:DOWN, ^ref, _, _, _}
+      # Nodes hears of it by its own monitor, a moment later.
+      offline = fn -> Enum.filter(Nodes.addresses(), &(&1.name == node.name)) end
+      Enum.find_value(1..50, fn _ -> match?([%{ip: nil}], offline.()) || Process.sleep(10) end)
+
+      assert [%{ip: nil, recent: ["120.85.170.87"]}] = offline.()
+    end
+  end
+
   describe "the CLI's routes" do
     test "are refused without the key, and through Cloudflare even with it" do
       assert get(build_conn(), "/api/node/list").status == 403
