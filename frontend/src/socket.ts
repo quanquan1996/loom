@@ -29,6 +29,18 @@ export function getSocket(): Socket {
   return socket
 }
 
+let probeNow: (() => void) | null = null
+
+/**
+ * Check the socket now: a ping, and a reconnect if it goes unanswered. For a
+ * message whose ack is slow — the socket may have died while the page was in
+ * front, where no resume probe runs, and the heartbeat takes up to a minute
+ * to notice.
+ */
+export function checkConnection() {
+  probeNow?.()
+}
+
 // Away for less than this and the socket is trusted as it is.
 const AWAY_MS = 3_000
 // How long a probe may go unanswered before the socket is called dead.
@@ -73,6 +85,7 @@ function probeOnResume(s: Socket) {
     }, PROBE_TIMEOUT_MS)
   }
 
+  probeNow = probe
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) hiddenAt = Date.now()
     else if (Date.now() - hiddenAt > AWAY_MS) probe()
