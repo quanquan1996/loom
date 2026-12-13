@@ -26,7 +26,8 @@ import {
   Users,
   X,
 } from "lucide-react"
-import { useEffect, useState, type MouseEvent } from "react"
+import { useEffect, useRef, useState, type MouseEvent } from "react"
+import { ReloadDialog, usePullReload } from "./PullReload"
 import type { AgentBackend, AgentInfo, Device, Employee, LoomApp, Notice, Project } from "./api"
 import { isOwnChat } from "./api"
 import { Avatar, BudgetRing, short, STATUS, StatusIcon } from "./Employees"
@@ -251,6 +252,8 @@ export function Sidebar({
     return () => clearInterval(timer)
   }, [])
   const [devicesOpen, setDevicesOpen] = useState(false)
+  const listRef = useRef<HTMLDivElement>(null)
+  const [askReload, closeReload] = usePullReload(listRef, "top")
   // A chat or an incognito one, on which engine: behind the arrow beside
   // New chat, whose own click just makes one.
   const [newMenu, setNewMenu] = useState<DOMRect | null>(null)
@@ -374,7 +377,8 @@ export function Sidebar({
         </span>
       </div>
 
-      <div className="session-list">
+      {askReload && <ReloadDialog onClose={closeReload} />}
+      <div className="session-list" ref={listRef}>
         {/* ChatGPT's first row on a desktop. A phone has its floating pill. */}
         {!narrow && (
           <div className="nav-item nav-new" role="button" onClick={() => onCreate(defaultBackend)}>
