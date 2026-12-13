@@ -44,6 +44,7 @@ defmodule Loom.Whereabouts do
         Enum.any?(devices, fn d ->
           d.name in home and Enum.any?([d.ip | Map.get(d, :recent, [])], &same_network?(addr, &1))
         end)
+
       os = os_of(ua || "")
       at = for d <- near, os != nil and d.os == os, do: d.name
 
@@ -83,7 +84,8 @@ defmodule Loom.Whereabouts do
     :exit, _ -> []
   end
 
-  defp home_names do
+  @doc false
+  def home_names do
     path = Path.join(Loom.Agent.Store.home(), "places.json")
 
     with {:ok, body} <- File.read(path),

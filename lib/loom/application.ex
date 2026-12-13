@@ -59,6 +59,8 @@ defmodule Loom.Application do
       Loom.Cron,
       # The user's own machines that agents can run commands on.
       Loom.Nodes,
+      # Fills in the home's other address family. See its doc.
+      Loom.Whereabouts.Learner,
       # The user's own web apps, served and lent agents. See its doc.
       Loom.Apps,
       # Saved P2P tunnels between two of those machines, switched from Settings.

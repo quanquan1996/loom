@@ -65,3 +65,6 @@ config :loom, Loom.Employees,
 
 # No recaps of finished turns either: each would be a real model call.
 config :loom, recap: nil
+
+# No address echo from the devices a test registers.
+config :loom, :address_echo, false
