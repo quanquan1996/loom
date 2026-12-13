@@ -79,6 +79,13 @@ defmodule Loom.Nodes do
   """
   def addresses(server \\ @name), do: GenServer.call(server, :addresses)
 
+  @doc """
+  Record that device `name` is also reachable from the public address `ip`,
+  learnt some other way than its connection (`Loom.Whereabouts.Learner`).
+  """
+  def note_address(name, ip, server \\ @name),
+    do: GenServer.cast(server, {:note_address, name, ip})
+
   @doc "Register a device. `{:ok, summary, install_code}` or `{:error, reason}`."
   def create(name, icon \\ nil, server \\ @name),
     do: GenServer.call(server, {:create, name, icon})
@@ -390,7 +397,13 @@ defmodule Loom.Nodes do
           })
 
         state = %{state | online: Map.put(state.online, id, {pid, ref})}
-        state = %{state | ips: put_ip(state.ips, id, info["ip"]), seen: put_seen(state.seen, id, info["ip"])}
+
+        state = %{
+          state
+          | ips: put_ip(state.ips, id, info["ip"]),
+            seen: put_seen(state.seen, id, info["ip"])
+        }
+
         state = put_in(state.nodes[id], merged)
         # Skip the full-registry re-encode and rewrite when nothing persisted
         # has actually changed, so a reconnect loop cannot drive one disk
@@ -474,6 +487,13 @@ defmodule Loom.Nodes do
   end
 
   @impl true
+  def handle_cast({:note_address, name, ip}, state) do
+    case Enum.find(state.nodes, fn {_id, n} -> n.name == name end) do
+      {id, _} -> {:noreply, %{state | seen: put_seen(state.seen, id, ip)}}
+      nil -> {:noreply, state}
+    end
+  end
+
   def handle_cast({:forward_touch, id}, state) do
     case state.forwards do
       %{^id => f} -> {:noreply, put_in(state.forwards[id], %{f | until: forward_until()})}
@@ -533,7 +553,13 @@ defmodule Loom.Nodes do
   @seen_ms :timer.hours(24)
 
   defp put_seen(seen, id, ip) when is_binary(ip),
-    do: Map.update(seen, id, %{ip => System.system_time(:millisecond)}, &Map.put(&1, ip, System.system_time(:millisecond)))
+    do:
+      Map.update(
+        seen,
+        id,
+        %{ip => System.system_time(:millisecond)},
+        &Map.put(&1, ip, System.system_time(:millisecond))
+      )
 
   defp put_seen(seen, _id, _ip), do: seen
 

@@ -42,7 +42,12 @@ defmodule Loom.WhereaboutsTest do
 
   test "home reached over IPv4 while the home devices dialled in over IPv6" do
     devices = [
-      %{name: "MacMiniM6", os: "darwin", ip: "2408:8256:d97:a81::5", recent: ["2408:8256:d97:a81::5", "120.85.170.87"]},
+      %{
+        name: "MacMiniM6",
+        os: "darwin",
+        ip: "2408:8256:d97:a81::5",
+        recent: ["2408:8256:d97:a81::5", "120.85.170.87"]
+      },
       %{name: "WorkM3Pro", os: "darwin", ip: "120.85.170.87", recent: ["120.85.170.87"]}
     ]
 
