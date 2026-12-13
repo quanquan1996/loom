@@ -41,6 +41,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react"
+import { ReloadDialog, usePullReload } from "./PullReload"
 import { Grabber } from "./Switcher"
 import { MeetingBar, MeetingDialog, useMeeting } from "./Meeting"
 import { openMeeting, stopMeeting } from "./meeting"
@@ -1000,6 +1001,7 @@ function Timeline({
   focus?: { id: string; key: string | null; node: ReactNode } | null
 }) {
   const ref = useRef<HTMLDivElement>(null)
+  const [askReload, closeReload] = usePullReload(ref, "bottom")
   const pinnedRef = useRef(true)
   // The ref decides whether to follow; this only drives the button, so a
   // scroll that does not cross the line re-renders nothing.
@@ -1098,6 +1100,7 @@ function Timeline({
 
   return (
     <div className="timeline-wrap">
+      {askReload && <ReloadDialog onClose={closeReload} />}
       <div
         className="timeline"
         ref={ref}
