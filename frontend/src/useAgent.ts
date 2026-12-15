@@ -76,8 +76,12 @@ function loadUnsent(id: string): PendingMessage[] {
   }
 }
 
+// Everything not yet confirmed, not only what is marked failed: iOS may kill a
+// backgrounded page while a message is still on its way, and one kept only in
+// memory is then gone. Read back as not got through (`unsentOf`); one that did
+// arrive is cleared by its own `:user` event.
 function saveUnsent(id: string, pending: PendingMessage[]) {
-  const unsent = pending.filter((p) => p.failed)
+  const unsent = unsentOf(pending)
   try {
     if (unsent.length) localStorage.setItem(UNSENT_KEY(id), JSON.stringify(unsent))
     else localStorage.removeItem(UNSENT_KEY(id))
@@ -251,7 +255,13 @@ export function useAgent(
         .receive("error", (resp: { reason?: string }) =>
           setJoinError(resp?.reason ?? "join failed"),
         )
-        .receive("timeout", () => setJoinError("join timed out"))
+        .receive("timeout", () => {
+          setJoinError("join timed out")
+          // A join that never answers is mostly a socket that opened and then
+          // died (mobile networks); have it checked rather than waiting out
+          // the heartbeat, so the rejoin goes over a live one.
+          checkConnection()
+        })
       return channel
     }
     void wait()
