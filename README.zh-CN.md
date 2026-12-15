@@ -21,6 +21,10 @@ Claude Code、Codex、Kiro 跑在你自己的服务器上，电脑和手机浏�
 [快速开始](#快速开始) ·
 [文档](#文档)
 
+<a href="docs/media/loom-demo-zh.mp4"><img src="docs/media/loom-demo-zh.webp" alt="60 秒看 Loom：电脑上开始的任务，在手机上回答；接着是十个功能" width="900"></a>
+<br>
+<sub>▶ <a href="docs/media/loom-demo-zh.mp4">看完整视频（有声）</a>，61 秒。里面的会话、项目和设备都是虚构的。</sub>
+
 </div>
 
 ---

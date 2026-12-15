@@ -21,6 +21,10 @@ with your own machines one command away.
 [Quick start](#quick-start) ·
 [Docs](#docs)
 
+<a href="docs/media/loom-demo.mp4"><img src="docs/media/loom-demo.webp" alt="Loom in 60 seconds: a job started on the laptop and answered from the phone, then ten features in a row" width="900"></a>
+<br>
+<sub>▶ <a href="docs/media/loom-demo.mp4">Watch the full video with sound</a> (61 s). The sessions, projects and devices in it are made up.</sub>
+
 </div>
 
 ---
