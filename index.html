@@ -56,6 +56,9 @@ h1 .soft,h2 .soft{color:var(--dim)}
 .phone .comp{margin:0 12px 22px;border:1px solid var(--line2);border-radius:24px;padding:10px 14px;font-size:13px;color:var(--dim);display:flex;align-items:center;gap:8px}
 .phone .comp b{margin-left:auto;width:26px;height:26px;border-radius:50%;background:var(--fg);color:#000;display:grid;place-items:center;font-size:13px}
 .phone .grab{position:absolute;bottom:8px;left:50%;width:110px;height:4px;margin-left:-55px;border-radius:4px;background:#ffffff40}
+.demo{padding:24px 0 72px}
+.demo video{display:block;width:100%;aspect-ratio:16/9;border-radius:22px;border:1px solid var(--line2);background:#0b0b0d;box-shadow:0 40px 120px -40px #ffffff22}
+.demo .note{color:var(--dim);font-size:13px;text-align:center;margin-top:14px}
 section{padding:96px 0}
 .eyebrow{font-size:13px;color:var(--dim);letter-spacing:.06em;text-transform:uppercase;margin-bottom:12px;font-weight:600}
 h2{font-size:clamp(30px,4.4vw,48px);line-height:1.15;letter-spacing:-.025em;font-weight:700}
@@ -238,7 +241,7 @@ html.zh h1.h2s{letter-spacing:-.005em}
   <div class="left"><button class="menu" id="menu" aria-label="Menu"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3.5 6h13M3.5 10h13M3.5 14h13"/></svg></button><a class="brand" href="#top"><img src="favicon.svg" alt="">Loom</a></div>
   <div class="cr"><button class="lang" id="lang">EN</button><a class="btn sm primary" href="https://github.com/quanquan1996/loom">GitHub</a></div>
 </div>
-<div class="scrim" id="scrim"></div><nav class="rail" id="rail" aria-label="Sections"><a href="#top" data-s="top"><i></i><span class="lb"><span class="zh">首页</span><span class="en">Home</span></span></a><a href="#say" data-s="say"><i></i><span class="lb"><span class="zh">能做什么</span><span class="en">What it does</span></span></a><a href="#light" data-s="light"><i></i><span class="lb"><span class="zh">轻快</span><span class="en">Light</span></span></a><a href="#why" data-s="why"><i></i><span class="lb"><span class="zh">理念</span><span class="en">Ideas</span></span></a><a href="#phone" data-s="phone"><i></i><span class="lb"><span class="zh">手机上</span><span class="en">On a phone</span></span></a><a href="#always" data-s="always"><i></i><span class="lb"><span class="zh">一直在</span><span class="en">Always on</span></span></a><a href="#run" data-s="run"><i></i><span class="lb"><span class="zh">跑起来</span><span class="en">Run it</span></span></a><a href="#vs" data-s="vs"><i></i><span class="lb"><span class="zh">对比</span><span class="en">Compare</span></span></a></nav>
+<div class="scrim" id="scrim"></div><nav class="rail" id="rail" aria-label="Sections"><a href="#top" data-s="top"><i></i><span class="lb"><span class="zh">首页</span><span class="en">Home</span></span></a><a href="#demo" data-s="demo"><i></i><span class="lb"><span class="zh">演示视频</span><span class="en">Demo video</span></span></a><a href="#say" data-s="say"><i></i><span class="lb"><span class="zh">能做什么</span><span class="en">What it does</span></span></a><a href="#light" data-s="light"><i></i><span class="lb"><span class="zh">轻快</span><span class="en">Light</span></span></a><a href="#why" data-s="why"><i></i><span class="lb"><span class="zh">理念</span><span class="en">Ideas</span></span></a><a href="#phone" data-s="phone"><i></i><span class="lb"><span class="zh">手机上</span><span class="en">On a phone</span></span></a><a href="#always" data-s="always"><i></i><span class="lb"><span class="zh">一直在</span><span class="en">Always on</span></span></a><a href="#run" data-s="run"><i></i><span class="lb"><span class="zh">跑起来</span><span class="en">Run it</span></span></a><a href="#vs" data-s="vs"><i></i><span class="lb"><span class="zh">对比</span><span class="en">Compare</span></span></a></nav>
 
 <header class="hero" id="top"><div class="wrap">
   <div class="txt">
@@ -261,6 +264,12 @@ html.zh h1.h2s{letter-spacing:-.005em}
     </div>
   </div>
 </div></header>
+
+<section class="demo" id="demo"><div class="wrap">
+  <video class="zh rv" controls playsinline preload="none" poster="media/loom-demo-zh.jpg" src="media/loom-demo-zh.mp4"></video>
+  <video class="en rv" controls playsinline preload="none" poster="media/loom-demo.jpg" src="media/loom-demo.mp4"></video>
+  <p class="note"><span class="zh">61 秒，有声。视频里的会话、项目和设备都是虚构的。</span><span class="en">61 seconds, with sound. The sessions, projects and devices in it are made up.</span></p>
+</div></section>
 
 <section id="say"><div class="wrap">
   <div class="center">
