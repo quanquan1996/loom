@@ -71,6 +71,7 @@ of an update.
 | `loom.reminders.booked()` | What is booked. |
 | `loom.notify({summary, key})` | The older call: a reminder too. |
 | `loom.events(fn)` | `{type: "files", path}` when a page wrote a file, `{type: "turn", session, agent, ok}` when an agent's turn ended. Returns a function that stops it. |
+| `loom.theme` | `"dark"` or `"light"`: Loom's appearance. `loom.js` also puts it on `<html data-theme>` (and `color-scheme`) and keeps it current when it is switched in Loom, so style `:root[data-theme="light"]` rather than `prefers-color-scheme`, and load `loom.js` in the `<head>` so the page never flashes the other one. |
 
 The same over HTTP, under `/api/apps/<id>/`, with Loom's bearer token: see
 `LoomWeb.AppController`.

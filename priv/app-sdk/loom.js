@@ -18,7 +18,23 @@
 //   await loom.reminders.book([{key, at, body, title, tag}])  booked ahead (ms), replacing every earlier booking
 //   await loom.reminders.booked()                    what is booked
 //   const off = loom.events(e => …)                  {type: "files", path} | {type: "turn", session, agent, ok}
+//   loom.theme                                       "dark" | "light": Loom's appearance, also on <html data-theme>
 (() => {
+  // Loom's appearance (Settings → Appearance), the same origin's localStorage: put on <html> as
+  // data-theme and color-scheme, so an app styles :root[data-theme="light"] and follows Loom
+  // rather than the system. Kept live when it is switched in Loom (a storage event).
+  const theme = () => {
+    try { return JSON.parse(localStorage.getItem("loom_settings") || "{}").appearance === "light" ? "light" : "dark" } catch { return "dark" }
+  }
+  const applyTheme = () => {
+    const t = theme(), root = document.documentElement
+    root.dataset.theme = t
+    root.style.colorScheme = t
+    if (window.loom) window.loom.theme = t
+  }
+  applyTheme()
+  addEventListener("storage", (e) => { if (e.key === "loom_settings" || e.key === null) applyTheme() })
+
   const app = location.pathname.split("/")[2]
   const base = `/api/apps/${app}`
 
@@ -156,6 +172,7 @@
   }
 
   window.loom = {
+    theme: theme(),
     app,
     me: () => json("GET", "/me"),
     files,
