@@ -1,0 +1,10 @@
+{
+  "Removed from its project": "已移出项目",
+  "Loom filed this session under {name}": "Loom 已将此会话归入「{name}」",
+  "Moved to {name}": "已移到「{name}」",
+  "API {status}, retrying{count} in {s}s": "API {status}，{s} 秒后重试{count}",
+  "API {status}, retrying{count}": "API {status}，正在重试{count}",
+  "context compacted automatically": "上下文已自动压缩",
+  "context compacted": "上下文已压缩",
+  "reload: Claude Code restarts on its next turn, Codex once no Codex turn is running": "重新加载：Claude Code 在下一轮重启，Codex 在没有进行中的轮次时重启"
+}

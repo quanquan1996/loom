@@ -1,6 +1,7 @@
 import { createPortal } from "react-dom"
 import { useEffect, useRef, useState } from "react"
 import { isComposing } from "./ime"
+import { t } from "./i18n"
 
 /**
  * "Are you sure?" for something that cannot be undone, as a dialog: the
@@ -10,7 +11,7 @@ import { isComposing } from "./ime"
 export function Confirm({
   title,
   detail,
-  action = "Delete",
+  action = t("Delete"),
   danger = true,
   onYes,
   onClose,
@@ -65,7 +66,7 @@ export function Confirm({
           {error && <p className="confirm-error">{error}</p>}
           <div className="confirm-actions">
             <button className="text-btn" onClick={onClose}>
-              Cancel <kbd>n</kbd>
+              {t("Cancel")} <kbd>n</kbd>
             </button>
             <button className={"text-btn" + (danger ? " danger" : "")} onClick={() => void yes()}>
               {action} <kbd>y</kbd>

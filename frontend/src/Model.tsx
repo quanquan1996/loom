@@ -3,10 +3,11 @@ import { useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { MODELS, changeAgent, modelName, type AgentInfo } from "./api"
 import { refreshModels, useCliModels, type CliModel } from "./backends"
+import { t } from "./i18n"
 
 /** The session's model as the menu names it: its own pick, or the agent's default. */
 export const modelLabel = (model: string | null | undefined, listed?: CliModel[] | null) =>
-  model ? (listed?.find((m) => m.id === model)?.name ?? modelName(model)) : "Default"
+  model ? (listed?.find((m) => m.id === model)?.name ?? modelName(model)) : t("Default")
 
 /**
  * The models a session can be on: the agent's default, then what its CLI
@@ -41,7 +42,7 @@ export function ModelList({
       {onBack && (
         <>
           <button role="menuitem" className="session-menu-back" onClick={onBack}>
-            <ChevronLeft /> Model
+            <ChevronLeft /> {t("Model")}
           </button>
           <div className="session-menu-sep" />
         </>
@@ -55,14 +56,14 @@ export function ModelList({
       <button
         role="menuitem"
         onClick={() => {
-          const typed = window.prompt("Model id", current ?? "")?.trim()
+          const typed = window.prompt(t("Model id"), current ?? "")?.trim()
           if (typed) pick(typed)
           else onDone()
         }}
       >
-        <span className="session-menu-label">Other…</span>
+        <span className="session-menu-label">{t("Other…")}</span>
       </button>
-      <div className="session-menu-note">From the next message on.</div>
+      <div className="session-menu-note">{t("From the next message on.")}</div>
     </>
   )
 }
@@ -93,7 +94,7 @@ export function ModelChip({ session }: { session: AgentInfo }) {
     <>
       <button
         className="chip button model-chip"
-        title="Model"
+        title={t("Model")}
         aria-haspopup="menu"
         aria-expanded={at !== null}
         onClick={(e) => {

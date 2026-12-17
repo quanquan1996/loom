@@ -1,0 +1,8 @@
+{
+  "model bundle {bundle} is incomplete": "模型包 {bundle} 不完整",
+  "download failed: {status}": "下载失败：{status}",
+  "download failed on the server": "服务器下载失败",
+  "worker failed": "后台识别进程出错",
+  "could not start the meeting on the server": "无法在服务器上开始会议",
+  "the speech models are not downloaded": "语音模型尚未下载"
+}

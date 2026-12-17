@@ -1,6 +1,7 @@
 import type { Channel } from "phoenix"
 import { useEffect, useRef, useState } from "react"
 import { getSocket } from "./socket"
+import { t } from "./i18n"
 
 /**
  * A voice call in an agy session, the browser's half: the microphone goes to
@@ -214,8 +215,8 @@ export function useVoice(sessionId: string, enabled: boolean) {
       setHere(false)
       throw new Error(
         (e as Error).name === "NotAllowedError"
-          ? "Microphone access was refused"
-          : `No microphone: ${(e as Error).message}`,
+          ? t("Microphone access was refused")
+          : t("No microphone: {error}", { error: (e as Error).message }),
       )
     }
   }
@@ -231,7 +232,7 @@ export function useVoice(sessionId: string, enabled: boolean) {
           .push("start", {})
           .receive("ok", (s: Server) => setServer(s))
           .receive("error", (e: { reason?: string }) => {
-            setError(e.reason ?? "Could not start the call")
+            setError(e.reason ?? t("Could not start the call"))
             sound.current?.close()
             sound.current = null
             setHere(false)

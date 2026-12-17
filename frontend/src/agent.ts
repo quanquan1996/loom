@@ -1,5 +1,6 @@
 import { isBusyStatus, type AgentFile, type AgentInfo, type AgentStatus, type AgentUsage, type OutputFile } from "./api"
 import type { LocalFile } from "./useAttachments"
+import { t as tr } from "./i18n"
 
 /**
  * The client half of the agent protocol.
@@ -521,10 +522,10 @@ export function buildTimeline(t: Transcript): TimelineItem[] {
       case "project_moved": {
         const name = p.name ? String(p.name) : null
         const text = !name
-          ? "Removed from its project"
+          ? tr("Removed from its project")
           : p.auto
-            ? `Loom filed this session under ${name}`
-            : `Moved to ${name}`
+            ? tr("Loom filed this session under {name}", { name })
+            : tr("Moved to {name}", { name })
         items.push({ key, kind: "notice", text })
         break
       }
@@ -538,8 +539,9 @@ export function buildTimeline(t: Transcript): TimelineItem[] {
         // Codex gives neither a delay nor an error kind, and might not count.
         const count = p.attempt ? ` ${p.attempt}${p.max_retries ? `/${p.max_retries}` : ""}` : ""
         const text =
-          `API ${status}, retrying${count}` +
-          (delay >= 1000 ? ` in ${Math.round(delay / 1000)}s` : "")
+          delay >= 1000
+            ? tr("API {status}, retrying{count} in {s}s", { status, count, s: Math.round(delay / 1000) })
+            : tr("API {status}, retrying{count}", { status, count })
         const last = items[items.length - 1]
         if (last?.kind === "retry") items[items.length - 1] = { ...last, text }
         else items.push({ key, kind: "retry", text })
@@ -557,7 +559,7 @@ export function buildTimeline(t: Transcript): TimelineItem[] {
         // Codex does not, and its count catches up on the next turn.
         const pre = Number(p.pre_tokens)
         const post = Number(p.post_tokens)
-        let text = p.trigger === "auto" ? "context compacted automatically" : "context compacted"
+        let text = p.trigger === "auto" ? tr("context compacted automatically") : tr("context compacted")
         if (pre > 0 && post > 0) text += `: ${kTokens(pre)} → ${kTokens(post)}`
         items.push({ key, kind: "notice", text })
         break
@@ -568,7 +570,7 @@ export function buildTimeline(t: Transcript): TimelineItem[] {
         items.push({
           key,
           kind: "notice",
-          text: "reload: Claude Code restarts on its next turn, Codex once no Codex turn is running",
+          text: tr("reload: Claude Code restarts on its next turn, Codex once no Codex turn is running"),
         })
         break
 

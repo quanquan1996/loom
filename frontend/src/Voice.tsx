@@ -1,6 +1,7 @@
 import { AudioLines, Mic, MicOff, X } from "lucide-react"
 import { useEffect, useState } from "react"
 import type { useVoice } from "./voice"
+import { t } from "./i18n"
 
 type Voice = ReturnType<typeof useVoice>
 
@@ -21,17 +22,17 @@ export function VoiceCall({ v }: { v: Voice }) {
   const level = speaking ? v.level.out : v.muted ? 0 : v.level.mic
   const status = !v.here
     ? v.phase === "live"
-      ? "In a call on another page"
-      : "Call ending…"
+      ? t("In a call on another page")
+      : t("Call ending…")
     : v.phase === "starting" || v.phase === "none"
-      ? "Connecting…"
+      ? t("Connecting…")
       : v.phase === "ending"
-        ? "Ending…"
+        ? t("Ending…")
         : speaking
-          ? "Speaking"
+          ? t("Speaking")
           : v.muted
-            ? "Muted"
-            : "Listening"
+            ? t("Muted")
+            : t("Listening")
 
   return (
     <div className="voice-call">
@@ -61,18 +62,18 @@ export function VoiceCall({ v }: { v: Voice }) {
               className={`voice-btn${v.muted ? " on" : ""}`}
               onClick={() => v.setMuted(!v.muted)}
               disabled={v.phase !== "live"}
-              title={v.muted ? "Unmute" : "Mute"}
+              title={v.muted ? t("Unmute") : t("Mute")}
             >
               {v.muted ? <MicOff /> : <Mic />}
             </button>
           ) : (
             v.phase === "live" && (
-              <button className="voice-btn" onClick={v.rejoin} title="Take the call here">
+              <button className="voice-btn" onClick={v.rejoin} title={t("Take the call here")}>
                 <AudioLines />
               </button>
             )
           )}
-          <button className="voice-btn end" onClick={v.hangUp} title="Hang up" disabled={v.phase === "ending"}>
+          <button className="voice-btn end" onClick={v.hangUp} title={t("Hang up")} disabled={v.phase === "ending"}>
             <X />
           </button>
         </div>
@@ -85,12 +86,12 @@ export function VoiceCall({ v }: { v: Voice }) {
 export function VoiceHello({ v }: { v: Voice }) {
   return (
     <div className="voice-hello">
-      <button className="voice-hello-btn" onClick={v.start} title="Start talking">
+      <button className="voice-hello-btn" onClick={v.start} title={t("Start talking")}>
         <AudioLines />
       </button>
-      <div className="voice-hello-text">Tap to talk</div>
+      <div className="voice-hello-text">{t("Tap to talk")}</div>
       <div className="voice-hello-sub">
-        A call with Antigravity. It can work while you talk; what was said lands here when you hang up.
+        {t("A call with Antigravity. It can work while you talk; what was said lands here when you hang up.")}
       </div>
       {v.error && <div className="voice-call-error">{v.error}</div>}
     </div>
@@ -100,7 +101,7 @@ export function VoiceHello({ v }: { v: Voice }) {
 /** In the composer, where send is while the box is empty. */
 export function VoiceButton({ v, disabled }: { v: Voice; disabled?: boolean }) {
   return (
-    <button className="composer-btn voice" onClick={v.start} disabled={disabled} title="Start talking">
+    <button className="composer-btn voice" onClick={v.start} disabled={disabled} title={t("Start talking")}>
       <AudioLines />
     </button>
   )

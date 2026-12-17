@@ -1,0 +1,5 @@
+{
+  "Microphone access was refused": "麦克风权限被拒绝",
+  "No microphone: {error}": "没有麦克风：{error}",
+  "Could not start the call": "无法开始通话"
+}

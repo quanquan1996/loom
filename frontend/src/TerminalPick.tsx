@@ -1,6 +1,7 @@
 import { Monitor, Server } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
+import { t } from "./i18n"
 
 // Where a new terminal runs: this server or one of the online devices. A menu
 // of buttons rather than a native select laid invisibly over the "+": in an
@@ -60,11 +61,11 @@ export function TerminalPick({
       style={place ? { top: place.top, left: place.left } : { visibility: "hidden" }}
     >
       <button role="menuitem" onClick={() => pick()}>
-        <Server /> On this server
+        <Server /> {t("On this server")}
       </button>
       {devices.map((name) => (
         <button role="menuitem" key={name} onClick={() => pick(name)}>
-          <Monitor /> On {name}
+          <Monitor /> {t("On {name}", { name })}
         </button>
       ))}
     </div>,

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { searchSessions, type AgentInfo, type SearchHit } from "./api"
 import { lastActive } from "./useLobby"
+import { t } from "./i18n"
 
 /**
  * ChatGPT's search: the sidebar's button opens it over everything. Empty, it
@@ -81,7 +82,7 @@ export function SearchSheet({
               ref={input}
               type="search"
               value={query}
-              placeholder="Search chats"
+              placeholder={t("Search chats")}
               enterKeyHint="search"
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
@@ -91,14 +92,14 @@ export function SearchSheet({
             />
           </label>
           <button className="search-cancel" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </button>
         </div>
         <div className="search-results">
-          {!q && <div className="search-heading">Recents</div>}
+          {!q && <div className="search-heading">{t("Recents")}</div>}
           {shown.map(({ session, snippet, tier }, i) => (
             <div key={session.id} className="search-group">
-              {tier === 2 && shown[i - 1]?.tier !== 2 && <div className="search-heading">More</div>}
+              {tier === 2 && shown[i - 1]?.tier !== 2 && <div className="search-heading">{t("More")}</div>}
               <button className="search-row" onClick={() => pick(session.id)}>
                 <span className="search-title">
                   <span className="search-title-text">
@@ -116,12 +117,12 @@ export function SearchSheet({
           ))}
           {q && hits !== null && listed.length === 0 && (
             <div className="search-empty">
-              {rest.length ? `Nothing in your chats mentions “${q}”.` : `No chats mention “${q}”.`}
+              {rest.length ? t("Nothing in your chats mentions “{q}”.", { q }) : t("No chats mention “{q}”.", { q })}
             </div>
           )}
           {!more && rest.length > 0 && (
             <button className="search-more" onClick={() => setMore(true)}>
-              More <span className="search-more-count">{rest.length}</span>
+              {t("More")} <span className="search-more-count">{rest.length}</span>
             </button>
           )}
         </div>
@@ -137,15 +138,15 @@ function tag(s: AgentInfo): string | null {
     case "employee_chat":
     case "employee_setup":
     case "employee_work":
-      return "Employee"
+      return t("Employee")
     case "notice":
-      return "Notice"
+      return t("Notice")
     case "dream":
-      return "Dream"
+      return t("Dream")
     case "task":
-      return "Task"
+      return t("Task")
   }
-  return s.archived_at ? "Archived" : null
+  return s.archived_at ? t("Archived") : null
 }
 
 /** The text with each place it has one of the words in bold. */

@@ -12,6 +12,7 @@ import { lastActive } from "./useLobby"
 import { SignInPage } from "./SignIn"
 import { TunnelsPage } from "./Tunnels"
 import { authHeaders } from "./api"
+import { langSetting, locale, setLang, t, type Lang } from "./i18n"
 
 /**
  * The gear at the foot of the sidebar: this device's appearance and text sizes, the
@@ -52,25 +53,25 @@ export function SettingsDialog({
 
   return createPortal(
     <div className="modal-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal settings-dialog" role="dialog" aria-label="Settings">
+      <div className="modal settings-dialog" role="dialog" aria-label={t("Settings")}>
         <div className="modal-head">
           {page ? (
             <button className="settings-back" onClick={() => setPage(null)}>
               <ChevronLeft />
               {page === "boss"
-                ? "Boss profile"
+                ? t("Boss profile")
                 : page === "archived"
-                  ? "Archived"
+                  ? t("Archived")
                   : page === "signin"
-                    ? "Sign-in"
+                    ? t("Sign-in")
                     : page === "tunnels"
-                      ? "P2P tunnels"
-                      : "Incognito"}
+                      ? t("P2P tunnels")
+                      : t("Incognito")}
             </button>
           ) : (
-            <span>Settings</span>
+            <span>{t("Settings")}</span>
           )}
-          <button className="icon-btn" onClick={onClose} title="Close">
+          <button className="icon-btn" onClick={onClose} title={t("Close")}>
             <X />
           </button>
         </div>
@@ -97,14 +98,26 @@ export function SettingsDialog({
           </div>
         ) : (
           <div className="settings-body">
-            <Row label="Appearance" hint="On this device.">
+            <Row label={t("Appearance")} hint={t("On this device.")}>
               <Segmented<Appearance>
                 value={settings.appearance}
                 options={[
-                  ["light", "Light", <Sun key="s" />],
-                  ["dark", "Dark", <Moon key="m" />],
+                  ["light", t("Light"), <Sun key="s" />],
+                  ["dark", t("Dark"), <Moon key="m" />],
                 ]}
                 onChange={(appearance) => onChange({ appearance })}
+              />
+            </Row>
+
+            <Row label={t("Language")} hint={t("On this device. Auto follows the system.")}>
+              <Segmented<Lang>
+                value={langSetting()}
+                options={[
+                  ["auto", t("Auto")],
+                  ["en", "English"],
+                  ["zh", "中文"],
+                ]}
+                onChange={setLang}
               />
             </Row>
 
@@ -115,8 +128,8 @@ export function SettingsDialog({
             <P2pRow />
 
             <PageRow
-              label="P2P tunnels"
-              hint="A port on one device reaching another's, directly. On for an hour at a time."
+              label={t("P2P tunnels")}
+              hint={t("A port on one device reaching another's, directly. On for an hour at a time.")}
               onOpen={() => setPage("tunnels")}
             />
 
@@ -125,20 +138,20 @@ export function SettingsDialog({
             <BossRow onOpen={() => setPage("boss")} />
 
             <PageRow
-              label="Archived"
-              hint={archived.length ? `${archived.length}, hidden from the lists.` : "None."}
+              label={t("Archived")}
+              hint={archived.length ? t("{n}, hidden from the lists.", { n: archived.length }) : t("None.")}
               onOpen={() => setPage("archived")}
             />
 
             <PageRow
-              label="Sign-in"
-              hint="Passkeys, and the devices signed in."
+              label={t("Sign-in")}
+              hint={t("Passkeys, and the devices signed in.")}
               onOpen={() => setPage("signin")}
             />
 
             <PageRow
-              label="Incognito"
-              hint={incognito.length ? `${incognito.length}, out of Recents, with no memory.` : "None."}
+              label={t("Incognito")}
+              hint={incognito.length ? t("{n}, out of Recents, with no memory.", { n: incognito.length }) : t("None.")}
               onOpen={() => setPage("incognito")}
             />
           </div>
@@ -154,13 +167,13 @@ const AREAS: {
   key: "sidebarScale" | "chatScale" | "codeScale" | "cardTitleScale" | "cardTextScale" | "cardBodyScale"
   label: string
 }[] = [
-  { key: "sidebarScale", label: "Sidebar" },
-  { key: "chatScale", label: "Messages" },
-  { key: "codeScale", label: "Code" },
+  { key: "sidebarScale", label: t("Sidebar") },
+  { key: "chatScale", label: t("Messages") },
+  { key: "codeScale", label: t("Code") },
   // The phone's switcher cards; the recap is also a Working row's second line.
-  { key: "cardTitleScale", label: "Card title" },
-  { key: "cardTextScale", label: "Card summary" },
-  { key: "cardBodyScale", label: "Card text" },
+  { key: "cardTitleScale", label: t("Card title") },
+  { key: "cardTextScale", label: t("Card summary") },
+  { key: "cardBodyScale", label: t("Card text") },
 ]
 
 /**
@@ -177,10 +190,10 @@ function TextSizes({ settings, onChange }: { settings: Settings; onChange: (patc
     <div className="settings-row text-sizes">
       <div className="settings-text">
         <button className={"text-sizes-toggle" + (open ? " open" : "")} onClick={() => setOpen(!open)} aria-expanded={open}>
-          <span className="settings-label">Text size</span>
+          <span className="settings-label">{t("Text size")}</span>
           <ChevronRight />
         </button>
-        <span className="settings-hint">On this device.</span>
+        <span className="settings-hint">{t("On this device.")}</span>
         {changed && (
           <button
             className="settings-reset"
@@ -196,20 +209,20 @@ function TextSizes({ settings, onChange }: { settings: Settings; onChange: (patc
               })
             }
           >
-            Reset
+            {t("Reset")}
           </button>
         )}
       </div>
       {open && (
       <div className="size-rows">
         <div className="size-row">
-          <span className="size-name">Interface</span>
+          <span className="size-name">{t("Interface")}</span>
           <Slider
             min={12}
             max={20}
             step={1}
             value={px}
-            label="Interface text size"
+            label={t("Interface text size")}
             valueText={`${px}px`}
             onChange={(v) => onChange({ fontScale: v / 16 })}
           />
@@ -225,7 +238,7 @@ function TextSizes({ settings, onChange }: { settings: Settings; onChange: (patc
                 max={140}
                 step={5}
                 value={pct}
-                label={`${label} text size`}
+                label={t("{label} text size", { label })}
                 valueText={`${pct}%`}
                 onChange={(v) => onChange({ [key]: v / 100 })}
               />
@@ -260,13 +273,13 @@ function Agents() {
     <div className="settings-row agents">
       <div className="settings-text agents-head">
         <button className={"text-sizes-toggle" + (open ? " open" : "")} onClick={() => setOpen(!open)} aria-expanded={open}>
-          <span className="settings-label">Backend agents</span>
+          <span className="settings-label">{t("Backend agents")}</span>
           <ChevronRight />
         </button>
         <span className="settings-hint">
           {open
-            ? "Switch off the ones you don't use and the menus get shorter. New chats start on the default."
-            : `Default: ${defLabel} · ${enabled.length} on.`}
+            ? t("Switch off the ones you don't use and the menus get shorter. New chats start on the default.")
+            : t("Default: {name} · {n} on.", { name: defLabel, n: enabled.length })}
         </span>
       </div>
       {open && (
@@ -284,16 +297,16 @@ function Agents() {
                 <BackendIcon backend={b.id} />
                 <span className="agent-name">
                   {b.label}
-                  {!installed.includes(b.id) && <small> · not installed</small>}
+                  {!installed.includes(b.id) && <small> · {t("not installed")}</small>}
                 </span>
                 <ChevronRight className="agent-fold" />
               </button>
               {on &&
                 (b.id === def ? (
-                  <span className="agent-default on">Default</span>
+                  <span className="agent-default on">{t("Default")}</span>
                 ) : (
                   <button className="agent-default" onClick={() => void saveBackends(enabled, b.id)}>
-                    Set default
+                    {t("Set default")}
                   </button>
                 ))}
               <button
@@ -340,23 +353,23 @@ function AgentUsage({ id }: { id: AgentBackend }) {
             <span>{m.group ? `${m.group} · ${m.label}` : m.label}</span>
             <span>
               {m.limit != null && m.used != null
-                ? `${fmtNum(m.used)} / ${fmtNum(m.limit)} used`
-                : `${Math.round(m.remaining * 100)}% left`}
+                ? t("{used} / {limit} used", { used: fmtNum(m.used), limit: fmtNum(m.limit) })
+                : t("{pct}% left", { pct: Math.round(m.remaining * 100) })}
             </span>
           </div>
           <div className="usage-bar">
             <i style={{ width: `${Math.max(0, Math.min(1, m.remaining)) * 100}%` }} />
           </div>
-          {m.resets_at && <div className="usage-reset">Resets {fmtReset(m.resets_at)}</div>}
+          {m.resets_at && <div className="usage-reset">{t("Resets {when}", { when: fmtReset(m.resets_at) })}</div>}
         </div>
       ))}
       {usage?.note && <div className="usage-note">{usage.note}</div>}
-      {error && <div className="usage-note usage-error">Couldn't read usage: {error}</div>}
+      {error && <div className="usage-note usage-error">{t("Couldn't read usage: {error}", { error })}</div>}
       <div className="usage-foot">
-        <span>{busy ? "Checking…" : usage ? `Updated ${fmtAgo(usage.at)}` : ""}</span>
-        <button className="usage-refresh" onClick={load} disabled={busy} aria-label="Refresh usage">
+        <span>{busy ? t("Checking…") : usage ? t("Updated {ago}", { ago: fmtAgo(usage.at) }) : ""}</span>
+        <button className="usage-refresh" onClick={load} disabled={busy} aria-label={t("Refresh usage")}>
           <RefreshCw className={busy ? "spin" : ""} />
-          Refresh
+          {t("Refresh")}
         </button>
       </div>
     </div>
@@ -364,31 +377,31 @@ function AgentUsage({ id }: { id: AgentBackend }) {
 }
 
 function fmtNum(n: number) {
-  return n.toLocaleString(undefined, { maximumFractionDigits: n < 100 ? 2 : 0 })
+  return n.toLocaleString(locale, { maximumFractionDigits: n < 100 ? 2 : 0 })
 }
 
 /** "in 4 h 12 min · Dec 8, 10:48" — a date alone stays a date. */
 function fmtReset(when: string) {
-  const t = new Date(/^\d{4}-\d{2}-\d{2}$/.test(when) ? when + "T00:00:00" : when)
-  if (isNaN(t.getTime())) return when
-  const mins = Math.round((t.getTime() - Date.now()) / 60000)
+  const at = new Date(/^\d{4}-\d{2}-\d{2}$/.test(when) ? when + "T00:00:00" : when)
+  if (isNaN(at.getTime())) return when
+  const mins = Math.round((at.getTime() - Date.now()) / 60000)
   const date = /^\d{4}-\d{2}-\d{2}$/.test(when)
-    ? t.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
-    : t.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
+    ? at.toLocaleDateString(locale, { month: "short", day: "numeric", year: "numeric" })
+    : at.toLocaleString(locale, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
   if (mins <= 0) return date
   const d = Math.floor(mins / 1440)
   const h = Math.floor((mins % 1440) / 60)
   const m = mins % 60
-  const rel = d ? `${d} d ${h} h` : h ? `${h} h ${m} min` : `${m} min`
-  return `in ${rel} · ${date}`
+  const rel = d ? t("{d} d {h} h", { d, h }) : h ? t("{h} h {m} min", { h, m }) : t("{m} min", { m })
+  return t("in {rel} · {date}", { rel, date })
 }
 
 function fmtAgo(at: number) {
   const s = Math.round((Date.now() - at) / 1000)
-  if (s < 60) return "just now"
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`
-  return new Date(at).toLocaleDateString()
+  if (s < 60) return t("just now")
+  if (s < 3600) return t("{n} min ago", { n: Math.floor(s / 60) })
+  if (s < 86400) return t("{n} h ago", { n: Math.floor(s / 3600) })
+  return new Date(at).toLocaleDateString(locale)
 }
 
 function PageRow({ label, hint, onOpen }: { label: string; hint: string; onOpen: () => void }) {
@@ -421,15 +434,15 @@ function Archived({
   const name = (id?: string | null) => (id ? (projects.find((p) => p.id === id)?.name ?? "") : "")
   return (
     <div className="archived-list">
-      <p className="settings-hint">Hidden from the lists. Writing in one brings it back.</p>
-      {sessions.length === 0 && <p className="settings-hint">None.</p>}
+      <p className="settings-hint">{t("Hidden from the lists. Writing in one brings it back.")}</p>
+      {sessions.length === 0 && <p className="settings-hint">{t("None.")}</p>}
       {sessions.map((s) => (
         <div className="archived-item" key={s.id}>
           <button className="archived-open" onClick={() => onOpen(s.id)}>
-            <span className="archived-title">{s.title || "Untitled"}</span>
+            <span className="archived-title">{s.title || t("Untitled")}</span>
             {s.project_id && <span className="archived-project">{name(s.project_id)}</span>}
           </button>
-          <button className="icon-btn" title="Unarchive" onClick={() => void onUnarchive(s.id)}>
+          <button className="icon-btn" title={t("Unarchive")} onClick={() => void onUnarchive(s.id)}>
             <ArchiveRestore />
           </button>
         </div>
@@ -460,19 +473,19 @@ function Incognito({
   return (
     <div className="archived-list">
       <p className="settings-hint">
-        No memory, not in Recents. Each is deleted 30 days after its last message unless pinned or kept.
+        {t("No memory, not in Recents. Each is deleted 30 days after its last message unless pinned or kept.")}
       </p>
-      {sessions.length === 0 && <p className="settings-hint">None. New chat → Incognito chat starts one.</p>}
+      {sessions.length === 0 && <p className="settings-hint">{t("None. New chat → Incognito chat starts one.")}</p>}
       {sessions.map((s) => (
         <div className="archived-item" key={s.id}>
           <button className="archived-open" onClick={() => onOpen(s.id)}>
-            <span className="archived-title">{s.title || "Untitled"}</span>
-            <span className="archived-project">{s.pinned ? "pinned" : `${left(s)}d left`}</span>
+            <span className="archived-title">{s.title || t("Untitled")}</span>
+            <span className="archived-project">{s.pinned ? t("pinned") : t("{n}d left", { n: left(s) })}</span>
           </button>
-          <button className="keep-btn" title="Keep it: into Recents" onClick={() => onKeep(s.id)}>
-            Keep
+          <button className="keep-btn" title={t("Keep it: into Recents")} onClick={() => onKeep(s.id)}>
+            {t("Keep")}
           </button>
-          <button className="icon-btn" title="Delete" onClick={() => onDelete(s.id)}>
+          <button className="icon-btn" title={t("Delete")} onClick={() => onDelete(s.id)}>
             <Trash2 />
           </button>
         </div>
@@ -484,7 +497,7 @@ function Incognito({
 function P2pRow() {
   const on = useP2p()
   return (
-    <Row label="P2P" hint="A device's screen goes straight to it when the network allows; through loom otherwise.">
+    <Row label="P2P" hint={t("A device's screen goes straight to it when the network allows; through loom otherwise.")}>
       <button
         role="switch"
         aria-checked={on}
@@ -545,8 +558,8 @@ type Recognizer = {
 }
 
 const MODEL_HINTS: Record<string, string> = {
-  qwen3: "Most accurate, and learns hotwords. About 1.5 CPU cores while a meeting runs.",
-  sensevoice: "Lighter and faster, less accurate; no hotwords.",
+  qwen3: t("Most accurate, and learns hotwords. About 1.5 CPU cores while a meeting runs."),
+  sensevoice: t("Lighter and faster, less accurate; no hotwords."),
 }
 
 /** Meeting mode: where speech becomes text (`Loom.Meeting.Recognizer`), and the server's model. */
@@ -566,8 +579,8 @@ function MeetingRows() {
   const installing = !!r?.job && !r.job.error
   useEffect(() => {
     if (!installing) return
-    const t = setInterval(() => void call("GET"), 1000)
-    return () => clearInterval(t)
+    const iv = setInterval(() => void call("GET"), 1000)
+    return () => clearInterval(iv)
   }, [installing])
   if (!r) return null
 
@@ -575,28 +588,28 @@ function MeetingRows() {
   const job = r.job?.model === r.model ? r.job : null
   const mb = (n: number) => `${Math.round(n / 1048576)} MB`
   let state: ReactNode
-  if (!r.python.ok) state = `The server can't: ${r.python.error}. Meetings use this device.`
-  else if (job?.error) state = `Install failed: ${job.error}`
-  else if (job) state = job.step === "unpacking" ? "Unpacking…" : `Installing… ${mb(job.got)} / ${mb(job.total)}`
-  else state = `Not installed (about ${mb(m?.size ?? 0)}). Meetings use this device until it is.`
+  if (!r.python.ok) state = t("The server can't: {error}. Meetings use this device.", { error: r.python.error ?? "" })
+  else if (job?.error) state = t("Install failed: {error}", { error: job.error })
+  else if (job) state = job.step === "unpacking" ? t("Unpacking…") : t("Installing… {got} / {total}", { got: mb(job.got), total: mb(job.total) })
+  else state = t("Not installed (about {size}). Meetings use this device until it is.", { size: mb(m?.size ?? 0) })
 
   return (
     <>
       <Row
-        label="Meeting transcription"
-        hint="Where meeting mode turns speech into text. On the server, this device only listens: less battery, a better model."
+        label={t("Meeting transcription")}
+        hint={t("Where meeting mode turns speech into text. On the server, this device only listens: less battery, a better model.")}
       >
         <Segmented<Recognizer["place"]>
           value={r.place}
           options={[
-            ["browser", "This device"],
-            ["server", "Server"],
+            ["browser", t("This device")],
+            ["server", t("Server")],
           ]}
           onChange={(place) => void call("PUT", "", { place })}
         />
       </Row>
       {r.place === "server" && (
-        <Row label="Server model" hint={(MODEL_HINTS[r.model] ?? "") + (m?.installed ? " Installed." : "")}>
+        <Row label={t("Server model")} hint={(MODEL_HINTS[r.model] ?? "") + (m?.installed ? t(" Installed.") : "")}>
           <Segmented<string>
             value={r.model}
             options={Object.entries(r.models).map(([k, v]) => [k, v.label] as [string, string])}
@@ -609,7 +622,7 @@ function MeetingRows() {
           <span className="settings-hint meeting-install-state">{state}</span>
           {r.python.ok && !installing && (
             <button className="settings-action" onClick={() => void call("POST", "/install", { model: r.model })}>
-              {job?.error ? "Retry" : "Install"}
+              {job?.error ? t("Retry") : t("Install")}
             </button>
           )}
         </div>

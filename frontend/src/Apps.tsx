@@ -2,6 +2,7 @@ import { ExternalLink, Maximize2, Minimize2, PanelLeft, RotateCw } from "lucide-
 import { useEffect, useRef, useState } from "react"
 import type { LoomApp } from "./api"
 import "./Apps.css"
+import { t } from "./i18n"
 
 /**
  * Where a sign-in was headed, when an app's page sent the browser here to
@@ -78,7 +79,7 @@ export function AppPage({
     <div className={"app-page" + (full ? " full" : "")}>
       <header className="app-head">
         {showSidebarButton ? (
-          <button className="tasks-round" onClick={onToggleSidebar} title="Show sidebar">
+          <button className="tasks-round" onClick={onToggleSidebar} title={t("Show sidebar")}>
             <PanelLeft />
           </button>
         ) : (
@@ -86,20 +87,20 @@ export function AppPage({
         )}
         <h1 title={app.description ?? undefined}>{app.name}</h1>
         <span className="app-head-actions">
-          <button className="tasks-round" onClick={() => frame.current?.contentWindow?.location.reload()} title="Reload">
+          <button className="tasks-round" onClick={() => frame.current?.contentWindow?.location.reload()} title={t("Reload")}>
             <RotateCw />
           </button>
-          <button className="tasks-round" onClick={() => fill(true)} title="Fill the window">
+          <button className="tasks-round" onClick={() => fill(true)} title={t("Fill the window")}>
             <Maximize2 />
           </button>
-          <button className="tasks-round" onClick={own} title="Open in a window of its own">
+          <button className="tasks-round" onClick={own} title={t("Open in a window of its own")}>
             <ExternalLink />
           </button>
         </span>
       </header>
       <iframe ref={frame} className="app-frame" src={url} title={app.name} allow="microphone; clipboard-write; autoplay" />
       {full && (
-        <button className="app-exit" onClick={() => fill(false)} title="Back to Loom (Esc)">
+        <button className="app-exit" onClick={() => fill(false)} title={t("Back to Loom (Esc)")}>
           <Minimize2 />
         </button>
       )}

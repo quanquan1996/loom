@@ -1,0 +1,16 @@
+{
+  "This browser did not give the passkey's public key": "此浏览器没有提供通行密钥的公钥",
+  "Wrong password": "密码错误",
+  "Too many tries — wait a few minutes": "尝试次数过多，请几分钟后再试",
+  "Reload Loom first, then try again": "请先重新加载 Loom，再试一次",
+  "Passkey refused: {error}": "通行密钥被拒绝：{error}",
+  "That request has already expired": "该请求已过期",
+  "could not list the files: {status}": "无法列出文件：{status}",
+  "the file is no longer there": "文件已不存在",
+  "too big to zip (over 1 GB)": "太大，无法打包（超过 1 GB）",
+  "download failed: {status}": "下载失败：{status}",
+  "{name} is larger than 500 MB": "{name} 超过 500 MB",
+  "upload failed: {status}": "上传失败：{status}",
+  "{name} did not get through — the connection may be weak": "{name} 没有传上去 — 网络可能不稳定",
+  "Couldn't save that — {error}": "保存失败 — {error}"
+}
