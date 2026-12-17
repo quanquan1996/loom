@@ -1,3 +1,5 @@
+import { t } from "./i18n"
+
 export class UnauthorizedError extends Error {
   constructor() {
     super("unauthorized")
@@ -254,7 +256,7 @@ export async function registerPasskey(password: string): Promise<Passkey> {
   if (!cred) throw new Error("cancelled")
   const response = cred.response as AuthenticatorAttestationResponse
   const publicKey = response.getPublicKey()
-  if (!publicKey) throw new Error("This browser did not give the passkey's public key")
+  if (!publicKey) throw new Error(t("This browser did not give the passkey's public key"))
 
   const res = await fetch("/api/auth/passkeys", {
     method: "POST",
@@ -267,10 +269,10 @@ export async function registerPasskey(password: string): Promise<Passkey> {
       password,
     }),
   })
-  if (res.status === 401) throw new Error("Wrong password")
-  if (res.status === 429) throw new Error("Too many tries — wait a few minutes")
-  if (res.status === 403) throw new Error("Reload Loom first, then try again")
-  if (!res.ok) throw new Error(`Passkey refused: ${(await res.json()).error}`)
+  if (res.status === 401) throw new Error(t("Wrong password"))
+  if (res.status === 429) throw new Error(t("Too many tries — wait a few minutes"))
+  if (res.status === 403) throw new Error(t("Reload Loom first, then try again"))
+  if (!res.ok) throw new Error(t("Passkey refused: {error}", { error: (await res.json()).error }))
   return (await res.json()).passkey
 }
 
@@ -289,8 +291,8 @@ export async function decideSignIn(id: string, allow: boolean): Promise<void> {
     headers: authHeaders(),
   })
   if (res.status === 401) throw unauthorized()
-  if (res.status === 410) throw new Error("That request has already expired")
-  if (res.status === 403) throw new Error("Reload Loom first, then try again")
+  if (res.status === 410) throw new Error(t("That request has already expired"))
+  if (res.status === 403) throw new Error(t("Reload Loom first, then try again"))
   if (!res.ok) throw new Error(`decideSignIn failed: ${res.status}`)
 }
 
@@ -635,7 +637,7 @@ export function changeAgent(before: AgentInfo, attrs: Parameters<typeof updateAg
     (s) => shown?.upsert(s),
     (e: Error) => {
       shown?.upsert(before)
-      shown?.oops(`Couldn't save that — ${e.message}`)
+      shown?.oops(t("Couldn't save that — {error}", { error: e.message }))
     },
   )
 }
@@ -853,7 +855,7 @@ export async function sessionTree(id: string): Promise<SessionTree> {
   await untilMade(id)
   const res = await fetch(`/api/agents/${id}/tree`, { headers: authHeaders() })
   if (res.status === 401) throw unauthorized()
-  if (!res.ok) throw new Error(`could not list the files: ${res.status}`)
+  if (!res.ok) throw new Error(t("could not list the files: {status}", { status: res.status }))
   return res.json()
 }
 
@@ -931,7 +933,7 @@ export async function downloadWorkspaceFile(id: string, path: string): Promise<v
 export async function projectTree(id: string): Promise<{ files: TreeFile[]; truncated: boolean }> {
   const res = await fetch(`/api/projects/${id}/tree`, { headers: authHeaders() })
   if (res.status === 401) throw unauthorized()
-  if (!res.ok) throw new Error(`could not list the files: ${res.status}`)
+  if (!res.ok) throw new Error(t("could not list the files: {status}", { status: res.status }))
   return res.json()
 }
 
@@ -954,9 +956,9 @@ export async function downloadAgentZip(id: string, path: string): Promise<void> 
 async function download(url: string, filename: string): Promise<void> {
   const res = await fetch(url, { headers: authHeaders() })
   if (res.status === 401) throw unauthorized()
-  if (res.status === 404) throw new Error("the file is no longer there")
-  if (res.status === 413) throw new Error("too big to zip (over 1 GB)")
-  if (!res.ok) throw new Error(`download failed: ${res.status}`)
+  if (res.status === 404) throw new Error(t("the file is no longer there"))
+  if (res.status === 413) throw new Error(t("too big to zip (over 1 GB)"))
+  if (!res.ok) throw new Error(t("download failed: {status}", { status: res.status }))
 
   // Typed as opaque bytes: an HTML or SVG blob that a browser navigated to
   // instead of saving would run on loom's origin.
@@ -1045,7 +1047,7 @@ export async function uploadAgentFiles(
   onProgress?: (index: number, sent: number) => void,
 ): Promise<AgentFile[]> {
   const tooBig = files.find((f) => f.size > PART_MAX)
-  if (tooBig) throw new Error(`${tooBig.name} is larger than 500 MB`)
+  if (tooBig) throw new Error(t("{name} is larger than 500 MB", { name: tooBig.name }))
 
   const stored: (AgentFile | undefined)[] = files.map(() => undefined)
   // Small files share one request while they fit under a proxy's cap; the
@@ -1067,7 +1069,7 @@ export async function uploadAgentFiles(
       // No Content-Type header: the browser has to set the multipart boundary.
       const res = await fetch(`/api/agents/${id}/files`, { method: "POST", headers: authHeaders(), body })
       if (res.status === 401) throw unauthorized()
-      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? `upload failed: ${res.status}`)
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? t("upload failed: {status}", { status: res.status }))
       const got: AgentFile[] = (await res.json()).files
       small.forEach(({ i }, n) => (stored[i] = got[n]))
     }
@@ -1125,9 +1127,9 @@ async function uploadInParts(id: string, file: File, onSent: (sent: number) => v
     }
     // 4xx other than a lost reply will not get better by asking again.
     if (res && res.status >= 400 && res.status < 500 && res.status !== 409 && res.status !== 408 && res.status !== 429) {
-      throw new Error(detail?.error ?? `upload failed: ${res.status}`)
+      throw new Error(detail?.error ?? t("upload failed: {status}", { status: res.status }))
     }
-    if (++failures > 5) throw new Error(detail?.error ?? `${file.name} did not get through — the connection may be weak`)
+    if (++failures > 5) throw new Error(detail?.error ?? t("{name} did not get through — the connection may be weak", { name: file.name }))
     await new Promise((done) => setTimeout(done, 1000 * 2 ** Math.min(failures, 4)))
   }
 }

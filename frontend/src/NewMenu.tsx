@@ -4,6 +4,7 @@ import { createPortal } from "react-dom"
 import type { AgentBackend } from "./api"
 import { BackendIcon } from "./BackendIcon"
 import { BACKENDS, useOffered } from "./backends"
+import { t } from "./i18n"
 
 export { BACKENDS }
 
@@ -80,7 +81,7 @@ export function NewMenu({
         <span className="session-menu-label">{label}</span>
       </button>
       {(k === "voice" ? talking.length > 0 : offered.length > 1) && (
-        <button className="new-menu-more" title="Choose the engine" onClick={() => setModels(k)}>
+        <button className="new-menu-more" title={t("Choose the engine")} onClick={() => setModels(k)}>
           <ChevronRight />
         </button>
       )}
@@ -96,7 +97,7 @@ export function NewMenu({
   ) : models ? (
     <>
       <button role="menuitem" className="session-menu-back" onClick={() => setModels(null)}>
-        <ChevronLeft /> {models === "incognito" ? "Incognito chat" : models === "voice" ? "Voice chat" : "Chat"}
+        <ChevronLeft /> {models === "incognito" ? t("Incognito chat") : models === "voice" ? t("Voice chat") : t("Chat")}
       </button>
       <div className="session-menu-sep" />
       {(models === "voice" ? talking : offered).map((b) => (
@@ -107,9 +108,9 @@ export function NewMenu({
     </>
   ) : (
     <>
-      {kind("chat", <SquarePen />, "Chat")}
-      {kind("incognito", <HatGlasses />, "Incognito chat")}
-      {talking.length > 0 && kind("voice", <AudioLines />, "Voice chat")}
+      {kind("chat", <SquarePen />, t("Chat"))}
+      {kind("incognito", <HatGlasses />, t("Incognito chat"))}
+      {talking.length > 0 && kind("voice", <AudioLines />, t("Voice chat"))}
     </>
   )
 

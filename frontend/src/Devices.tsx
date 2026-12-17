@@ -13,6 +13,7 @@ import {
   installCommands,
   type Device,
 } from "./api"
+import { t } from "./i18n"
 
 /**
  * The user's machines that agents can reach through `loom-node` — add,
@@ -94,10 +95,10 @@ export function DevicesDialog({
 
   return createPortal(
     <div className="modal-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal devices" role="dialog" aria-label="Devices">
+      <div className="modal devices" role="dialog" aria-label={t("Devices")}>
         <div className="modal-head">
-          <span>Devices</span>
-          <button className="icon-btn" onClick={onClose} title="Close">
+          <span>{t("Devices")}</span>
+          <button className="icon-btn" onClick={onClose} title={t("Close")}>
             <X />
           </button>
         </div>
@@ -105,13 +106,12 @@ export function DevicesDialog({
         <div className="device-list">
           {devices.length === 0 && (
             <div className="device-empty">
-              No devices yet. Add your Mac, PC or a WSL box, run the command it
-              gives you there, and agents can run commands on it.
+              {t("No devices yet. Add your Mac, PC or a WSL box, run the command it gives you there, and agents can run commands on it.")}
             </div>
           )}
           {groupDevices(devices).map((g) => (
             <div key={g.label} className="device-group">
-              <div className="device-group-label">{g.label}</div>
+              <div className="device-group-label">{t(g.label)}</div>
               {g.devices.map((d) => (
                 <div key={d.id}>
                   <DeviceRow
@@ -144,13 +144,13 @@ export function DevicesDialog({
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="name, e.g. mac"
+            placeholder={t("name, e.g. mac")}
             autoCapitalize="off"
             autoCorrect="off"
             spellCheck={false}
           />
           <button type="submit" className="text-btn" disabled={name.trim() === "" || adding}>
-            {adding ? "Adding…" : "Add"}
+            {adding ? t("Adding…") : t("Add")}
           </button>
         </form>
       </div>
@@ -194,7 +194,7 @@ function groupDevices(devices: Device[]): { label: string; devices: Device[] }[]
  */
 function IconPicker({ value, onChange }: { value: Device["icon"]; onChange: (icon: Device["icon"]) => void }) {
   return (
-    <div className="device-icons" role="radiogroup" aria-label="Icon">
+    <div className="device-icons" role="radiogroup" aria-label={t("Icon")}>
       {DEVICE_ICONS.map((i) => (
         <button
           key={i}
@@ -202,7 +202,7 @@ function IconPicker({ value, onChange }: { value: Device["icon"]; onChange: (ico
           role="radio"
           aria-checked={value === i}
           className={"device-icon-pick" + (value === i ? " on" : "")}
-          title={ICON_LABELS[i]}
+          title={t(ICON_LABELS[i])}
           onClick={() => onChange(value === i ? null : i)}
         >
           <DeviceIcon icon={i} />
@@ -266,7 +266,7 @@ function DeviceRow({
       >
         <span
           className={"dot" + (device.online ? " online" : "")}
-          title={device.online ? "online" : "offline"}
+          title={device.online ? t("online") : t("offline")}
         />
         <DeviceIcon icon={deviceIcon(device)} />
         <div className="device-body">
@@ -278,8 +278,8 @@ function DeviceRow({
         {device.online && (
           <button
             className={"device-quick" + (device.forward ? "" : " off")}
-            title={device.forward ? "Open its screen over VNC" : "Switch VNC on to open its screen"}
-            aria-label={`Open ${device.name}'s screen`}
+            title={device.forward ? t("Open its screen over VNC") : t("Switch VNC on to open its screen")}
+            aria-label={t("Open {name}'s screen", { name: device.name })}
             onClick={(e) => {
               e.stopPropagation()
               if (device.forward) return onVnc()
@@ -301,12 +301,12 @@ function DeviceRow({
               {p2p && via && (
                 <span
                   className={"device-link" + (via === "direct" ? " direct" : "")}
-                  title={via === "direct" ? "Its screen goes straight to the device, peer to peer" : "Its screen goes through loom; trying for a direct path"}
+                  title={via === "direct" ? t("Its screen goes straight to the device, peer to peer") : t("Its screen goes through loom; trying for a direct path")}
                 >
-                  {via === "direct" ? "direct" : "relay"}
+                  {via === "direct" ? t("direct") : t("relay")}
                 </span>
               )}
-              {hint && <span className="device-hint">Switch on to connect</span>}
+              {hint && <span className="device-hint">{t("Switch on to connect")}</span>}
             </span>
             <input
               className="device-port"
@@ -316,14 +316,14 @@ function DeviceRow({
               onBlur={keepPort}
               onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
               inputMode="numeric"
-              aria-label="VNC port"
-              title={device.forward ? "Switch VNC off to change the port" : "The VNC port on the device; kept for next time"}
+              aria-label={t("VNC port")}
+              title={device.forward ? t("Switch VNC off to change the port") : t("The VNC port on the device; kept for next time")}
             />
             <button
               role="switch"
               aria-checked={!!device.forward}
               aria-label="VNC"
-              title={device.forward ? `Open on port ${device.forward.port}; off after 30 idle minutes` : `Open port ${port} to loom`}
+              title={device.forward ? t("Open on port {port}; off after 30 idle minutes", { port: device.forward.port }) : t("Open port {port} to loom", { port })}
               className={"switch" + (device.forward ? " on" : "")}
               disabled={!device.forward && portNumber === null}
               onClick={() => onForward(device.forward ? null : portNumber)}
@@ -363,7 +363,7 @@ function InstallBox({ code, onDone }: { code: string; onDone: () => void }) {
       <div className="install-system">
         <span />
         <button className="text-btn" onClick={() => copy(text)}>
-          {copied === text ? "Copied" : "Copy"}
+          {copied === text ? t("Copied") : t("Copy")}
         </button>
       </div>
       <code className="install-command" onClick={(e) => selectAll(e.currentTarget)}>
@@ -375,27 +375,27 @@ function InstallBox({ code, onDone }: { code: string; onDone: () => void }) {
   return (
     <div className="install-box">
       <div className="install-tabs">
-        {tabs.map((t) => (
+        {tabs.map((tb) => (
           <button
-            key={t.key}
-            className={`install-tab${tab === t.key ? " active" : ""}`}
-            onClick={() => setTab(t.key)}
+            key={tb.key}
+            className={`install-tab${tab === tb.key ? " active" : ""}`}
+            onClick={() => setTab(tb.key)}
           >
-            {t.label}
+            {tb.label}
           </button>
         ))}
       </div>
 
       {tab === "unix" && (
         <>
-          <div className="install-hint">Run in a terminal — works once, within 2 minutes:</div>
+          <div className="install-hint">{t("Run in a terminal — works once, within 2 minutes:")}</div>
           {block(unix.command)}
         </>
       )}
 
       {tab === "windows" && (
         <>
-          <div className="install-hint">Run in PowerShell — works once, within 2 minutes:</div>
+          <div className="install-hint">{t("Run in PowerShell — works once, within 2 minutes:")}</div>
           {block(windows.command)}
         </>
       )}
@@ -403,11 +403,11 @@ function InstallBox({ code, onDone }: { code: string; onDone: () => void }) {
       {tab === "android" && (
         <>
           <div className="install-hint">
-            Install the{" "}
+            {t("Install the")}{" "}
             <a href={android.appUrl} target="_blank" rel="noreferrer">
-              Loom Node app
+              {t("Loom Node app")}
             </a>
-            , open it, and enter this code:
+            {t(", open it, and enter this code:")}
           </div>
           {block(code)}
         </>
@@ -415,7 +415,7 @@ function InstallBox({ code, onDone }: { code: string; onDone: () => void }) {
 
       <div className="install-actions">
         <button className="text-btn" onClick={onDone}>
-          Done
+          {t("Done")}
         </button>
       </div>
     </div>
@@ -431,12 +431,12 @@ function selectAll(el: HTMLElement) {
 }
 
 function seen(device: Device): string {
-  if (device.online) return "online"
-  if (!device.last_seen_at) return "never connected"
+  if (device.online) return t("online")
+  if (!device.last_seen_at) return t("never connected")
   const mins = Math.floor((Date.now() - Date.parse(device.last_seen_at)) / 60000)
-  if (mins < 1) return "seen just now"
-  if (mins < 60) return `seen ${mins}m ago`
+  if (mins < 1) return t("seen just now")
+  if (mins < 60) return t("seen {n}m ago", { n: mins })
   const hours = Math.floor(mins / 60)
-  if (hours < 24) return `seen ${hours}h ago`
-  return `seen ${Math.floor(hours / 24)}d ago`
+  if (hours < 24) return t("seen {n}h ago", { n: hours })
+  return t("seen {n}d ago", { n: Math.floor(hours / 24) })
 }

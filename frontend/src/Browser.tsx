@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import RFB from "@novnc/novnc"
 import { ArrowRightToLine, ChevronLeft, CornerDownLeft, Delete, Gauge, Keyboard, Maximize, Minimize, RefreshCw, Send, X, ZoomIn, ZoomOut } from "lucide-react"
 import { getToken } from "./api"
+import { t } from "./i18n"
 import { reportVia, type Via } from "./deviceVia"
 import { p2pOn, refreshP2p, subscribeP2p } from "./p2p"
 import { openDevice, within, RETRY_MS, type DeviceLink } from "./deviceLink"
@@ -270,7 +271,7 @@ export function Browser({
         if (rfb.current !== c) return
         creds.current = null
         const detail = (e as CustomEvent<{ reason?: string }>).detail
-        setWhy(detail.reason || "wrong name or password")
+        setWhy(detail.reason || t("wrong name or password"))
       })
       rfb.current = c
       setGen((n) => n + 1)
@@ -415,39 +416,39 @@ export function Browser({
       <div className="pane-head">
         <span className="pane-title">
           {narrow && (
-            <button className="pane-btn" onClick={onClose} title="Back to the chat">
+            <button className="pane-btn" onClick={onClose} title={t("Back to the chat")}>
               <ChevronLeft />
             </button>
           )}
-          {device ? device.name : "browser"}
+          {device ? device.name : t("browser")}
           {device && via && state === "connected" && (
             <span
               className="browser-state"
               title={
                 via === "direct"
-                  ? "Straight to the device, peer to peer"
-                  : "Through loom: no direct path yet; trying again now and then"
+                  ? t("Straight to the device, peer to peer")
+                  : t("Through loom: no direct path yet; trying again now and then")
               }
             >
-              {via === "retrying" ? "relay · retrying" : via}
+              {via === "retrying" ? t("relay · retrying") : t(via)}
             </span>
           )}
           {state !== "connected" && (
             <span className="browser-state">
-              {state === "closed" ? "disconnected" : asked ? "password needed" : "connecting…"}
+              {state === "closed" ? t("disconnected") : asked ? t("password needed") : t("connecting…")}
             </span>
           )}
         </span>
         <span className="pane-actions">
           {state === "closed" && (
-            <button className="pane-btn" onClick={() => setAttempt((n) => n + 1)} title="Connect again">
+            <button className="pane-btn" onClick={() => setAttempt((n) => n + 1)} title={t("Connect again")}>
               <RefreshCw />
             </button>
           )}
           <button
             className={"pane-btn" + (typing ? " on" : "")}
             onClick={() => setTyping((t) => !t)}
-            title="Type text into the page"
+            title={t("Type text into the page")}
           >
             <Keyboard />
           </button>
@@ -459,14 +460,14 @@ export function Browser({
                 return !v
               })
             }
-            title={smooth ? "Smooth: lighter picture for video and animation (click for sharp)" : "Sharp picture (click for smooth: lighter, for video and animation)"}
+            title={smooth ? t("Smooth: lighter picture for video and animation (click for sharp)") : t("Sharp picture (click for smooth: lighter, for video and animation)")}
           >
             <Gauge />
           </button>
           <button
             className="pane-btn"
             onClick={() => setFit((f) => !f)}
-            title={fit ? "Actual size; drag to pan on a touch screen" : "Fit the screen in the pane"}
+            title={fit ? t("Actual size; drag to pan on a touch screen") : t("Fit the screen in the pane")}
           >
             {fit ? <ZoomIn /> : <ZoomOut />}
           </button>
@@ -474,13 +475,13 @@ export function Browser({
             <button
               className="pane-btn"
               onClick={onToggleMaximized}
-              title={maximized ? "Back beside the chat" : "Full window"}
+              title={maximized ? t("Back beside the chat") : t("Full window")}
             >
               {maximized ? <Minimize /> : <Maximize />}
             </button>
           )}
           {!narrow && (
-            <button className="pane-btn" onClick={onClose} title="Close">
+            <button className="pane-btn" onClick={onClose} title={t("Close")}>
               <X />
             </button>
           )}
@@ -498,13 +499,13 @@ export function Browser({
           <input
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="Text for the focused field"
+            placeholder={t("Text for the focused field")}
             autoCapitalize="off"
             autoCorrect="off"
             autoComplete="off"
             spellCheck={false}
           />
-          <button type="submit" className="pane-btn" title="Type it">
+          <button type="submit" className="pane-btn" title={t("Type it")}>
             <Send />
           </button>
           <button type="button" className="pane-btn" onClick={() => key(0xff08)} title="Backspace">
@@ -531,17 +532,17 @@ export function Browser({
               setAsked(null)
             }}
           >
-            <div className="vnc-login-title">Log in to {device?.name ?? "the screen"}</div>
+            <div className="vnc-login-title">{device ? t("Log in to {name}", { name: device.name }) : t("Log in to the screen")}</div>
             <div className="vnc-login-hint">
               {asked.includes("username")
-                ? "Its own account name and password"
-                : "The password of its VNC server"}
+                ? t("Its own account name and password")
+                : t("The password of its VNC server")}
             </div>
             {asked.includes("username") && (
               <input
                 value={user}
                 onChange={(e) => setUser(e.target.value)}
-                placeholder="Account name"
+                placeholder={t("Account name")}
                 autoCapitalize="off"
                 autoCorrect="off"
                 autoComplete="username"
@@ -552,21 +553,21 @@ export function Browser({
               type="password"
               value={pass}
               onChange={(e) => setPass(e.target.value)}
-              placeholder="Password"
+              placeholder={t("Password")}
               autoComplete="current-password"
               autoFocus
             />
             <button type="submit" className="vnc-login-go" disabled={pass === ""}>
-              Connect
+              {t("Connect")}
             </button>
           </form>
         )}
         {why && state === "closed" && (
           <div className="vnc-login">
-            <div className="vnc-login-title">Not connected</div>
+            <div className="vnc-login-title">{t("Not connected")}</div>
             <div className="vnc-login-hint">{why}</div>
             <button className="vnc-login-go" onClick={() => setAttempt((n) => n + 1)}>
-              Try again
+              {t("Try again")}
             </button>
           </div>
         )}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { ArrowRightToLine, ChevronLeft, CornerDownLeft, Delete, Expand, Keyboard, Laptop, Maximize, Monitor, Minimize, RefreshCw, Send, Shrink, X } from "lucide-react"
 import { getToken } from "./api"
+import { t } from "./i18n"
 import type { DesktopTarget } from "./Browser"
 import { lineKind, openDevice, within, RETRY_MS, type DeviceLink } from "./deviceLink"
 import { reportVia, type Via } from "./deviceVia"
@@ -138,7 +139,7 @@ export function Screen({
     setVia(null)
 
     if (typeof VideoDecoder === "undefined") {
-      setError("This browser can't decode video here (no WebCodecs); try a current Safari, Chrome or Edge")
+      setError(t("This browser can't decode video here (no WebCodecs); try a current Safari, Chrome or Edge"))
       setState("closed")
       return
     }
@@ -703,14 +704,14 @@ export function Screen({
   return (
     <div className={"browser-pane screen-pane" + (wide ? " screen-wide" : "")}>
       {(laptop || wide || coarse) && (
-        <button className="screen-corner" onClick={toggleFull} title={wide ? "Show the bar again" : "Full screen: the picture from the top, without the bar"}>
+        <button className="screen-corner" onClick={toggleFull} title={wide ? t("Show the bar again") : t("Full screen: the picture from the top, without the bar")}>
           {wide ? <Shrink /> : <Expand />}
         </button>
       )}
       <div className="pane-head">
         <span className="pane-title">
           {narrow && (
-            <button className="pane-btn" onClick={onClose} title="Back to the chat">
+            <button className="pane-btn" onClick={onClose} title={t("Back to the chat")}>
               <ChevronLeft />
             </button>
           )}
@@ -718,53 +719,53 @@ export function Screen({
           {state === "connected" && (
             <span
               className="browser-state"
-              title="How the screen travels (direct: straight to the device; relay: through loom), frames drawn and data received in the last second"
+              title={t("How the screen travels (direct: straight to the device; relay: through loom), frames drawn and data received in the last second")}
             >
-              {[via === "retrying" ? "relay · retrying" : via, stats && `${stats.fps} fps`, stats && `${stats.mbps.toFixed(1)} Mbps`]
+              {[via === "retrying" ? t("relay · retrying") : via && t(via), stats && `${stats.fps} fps`, stats && `${stats.mbps.toFixed(1)} Mbps`]
                 .filter(Boolean)
                 .join(" · ")}
             </span>
           )}
           {state !== "connected" && (
-            <span className="browser-state">{state === "closed" ? "disconnected" : "connecting…"}</span>
+            <span className="browser-state">{state === "closed" ? t("disconnected") : t("connecting…")}</span>
           )}
         </span>
         <span className="pane-actions">
           {state === "closed" && (
-            <button className="pane-btn" onClick={() => setAttempt((n) => n + 1)} title="Connect again">
+            <button className="pane-btn" onClick={() => setAttempt((n) => n + 1)} title={t("Connect again")}>
               <RefreshCw />
             </button>
           )}
           {state === "connected" && displays.length > 0 && (
-            <span className="pane-btn screen-display" title="Which display to show">
+            <span className="pane-btn screen-display" title={t("Which display to show")}>
               <Monitor />
               <select
-                aria-label="Display"
+                aria-label={t("Display")}
                 value={typeof choice === "number" && !listed.some((d) => d.id === choice) ? "auto" : String(choice)}
                 onChange={(e) => pick(e.target.value)}
               >
-                <option value="auto">Main display</option>
+                <option value="auto">{t("Main display")}</option>
                 {listed.length > 1 &&
                   listed.map((d) => (
                     <option key={d.id} value={d.id}>
-                      {d.name === "main" ? "Main" : d.name === "built-in" ? "Built-in" : "Display"} {d.width}×{d.height}
+                      {d.name === "main" ? t("Main") : d.name === "built-in" ? t("Built-in") : t("Display")} {d.width}×{d.height}
                     </option>
                   ))}
-                <option value="own">A screen that fits here</option>
+                <option value="own">{t("A screen that fits here")}</option>
               </select>
             </span>
           )}
           <button
             className={"pane-btn" + (laptop ? " on" : "")}
             onClick={toggleLaptop}
-            title="Laptop mode: the screen above, a keyboard and a trackpad below"
+            title={t("Laptop mode: the screen above, a keyboard and a trackpad below")}
           >
             <Laptop />
           </button>
           <button
             className={"pane-btn" + (typing ? " on" : "")}
             onClick={() => setTyping((t) => !t)}
-            title="Type text with this device's own keyboard"
+            title={t("Type text with this device's own keyboard")}
           >
             <Keyboard />
           </button>
@@ -772,13 +773,13 @@ export function Screen({
             <button
               className="pane-btn"
               onClick={onToggleMaximized}
-              title={maximized ? "Back beside the chat" : "Full window"}
+              title={maximized ? t("Back beside the chat") : t("Full window")}
             >
               {maximized ? <Minimize /> : <Maximize />}
             </button>
           )}
           {!narrow && (
-            <button className="pane-btn" onClick={onClose} title="Close">
+            <button className="pane-btn" onClick={onClose} title={t("Close")}>
               <X />
             </button>
           )}
@@ -796,13 +797,13 @@ export function Screen({
           <input
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="Text for the focused field"
+            placeholder={t("Text for the focused field")}
             autoCapitalize="off"
             autoCorrect="off"
             autoComplete="off"
             spellCheck={false}
           />
-          <button type="submit" className="pane-btn" title="Type it">
+          <button type="submit" className="pane-btn" title={t("Type it")}>
             <Send />
           </button>
           <button type="button" className="pane-btn" onClick={() => tap("Backspace")} title="Backspace">
@@ -820,11 +821,11 @@ export function Screen({
         <canvas ref={canvas} tabIndex={0} className="screen-canvas" />
         {error && (
           <div className="vnc-login">
-            <div className="vnc-login-title">{state === "closed" ? "Not connected" : "No picture"}</div>
+            <div className="vnc-login-title">{state === "closed" ? t("Not connected") : t("No picture")}</div>
             <div className="vnc-login-hint">{error}</div>
             {state === "closed" && (
               <button className="vnc-login-go" onClick={() => setAttempt((n) => n + 1)}>
-                Try again
+                {t("Try again")}
               </button>
             )}
           </div>
@@ -838,7 +839,7 @@ export function Screen({
             onKey={(code, down) => send.current(INPUT, { t: "key", code, down })}
           />
           <div className="screen-pad" ref={pad}>
-            <span>Trackpad</span>
+            <span>{t("Trackpad")}</span>
           </div>
         </>
       )}

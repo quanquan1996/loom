@@ -1,0 +1,20 @@
+{
+  "Pick what to share": "选择要分享的内容",
+  "Select none": "全不选",
+  "Select all": "全选",
+  "Nothing to share yet.": "还没有可分享的内容。",
+  "Leave out": "不包含",
+  "Include": "包含",
+  "Cancel": "取消",
+  "{n} of {total}": "{n} / {total}",
+  "Drawing…": "正在生成…",
+  "Share image": "分享图片",
+  "Saved": "已保存",
+  "Copied": "已复制",
+  "Could not copy": "无法复制",
+  "Share": "分享",
+  "Back": "返回",
+  "The conversation as an image": "会话截图",
+  "Save image": "保存图片",
+  "Copy image": "复制图片"
+}

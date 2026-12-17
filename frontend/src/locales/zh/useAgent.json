@@ -1,0 +1,12 @@
+{
+  "Can't reach the server to start this chat — trying again…": "连不上服务器，无法开始这个会话 — 正在重试…",
+  "join failed": "连接会话失败",
+  "join timed out": "连接会话超时",
+  "the connection dropped before it was confirmed": "确认前连接已断开",
+  "not connected": "未连接",
+  "the server refused it": "服务器拒绝了",
+  "no answer — the connection may be weak": "没有响应 — 网络可能不稳定",
+  "couldn't start this chat — the connection may be weak": "无法开始这个会话 — 网络可能不稳定",
+  "its files were lost when the page reloaded — attach them again": "页面重新加载后附件丢失了 — 请重新添加",
+  "upload failed": "上传失败"
+}

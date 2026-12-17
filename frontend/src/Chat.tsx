@@ -100,6 +100,7 @@ import {
   isBusyStatus,
 } from "./api"
 import "./Chat.css"
+import { locale, t } from "./i18n"
 
 type Props = {
   session: AgentInfo
@@ -240,7 +241,7 @@ export function Chat({
     (path: string, label: ReactNode) => {
       const item = itemForPath(path)
       return item ? (
-        <button type="button" className="md-download" title={`Show ${path}`} onClick={() => onOpenCanvas(item)}>
+        <button type="button" className="md-download" title={t("Show {path}", { path })} onClick={() => onOpenCanvas(item)}>
           {label}
         </button>
       ) : (
@@ -302,7 +303,7 @@ export function Chat({
       {...drop.handlers}
     >
       {drop.dragging && (
-        <div className="drop-note">drop to attach to this conversation</div>
+        <div className="drop-note">{t("drop to attach to this conversation")}</div>
       )}
 
       <div className="chat-top" ref={topRef}>
@@ -312,14 +313,14 @@ export function Chat({
           <button
             className={"icon-btn" + (narrow ? " glass" : "")}
             onClick={onToggleSidebar}
-            title="Show sidebar"
+            title={t("Show sidebar")}
           >
             {narrow ? <TwoLines /> : <PanelLeft />}
           </button>
         )}
 
         {project && (
-          <button className="chat-project" onClick={project.onOpen} title={`Back to ${project.name}`}>
+          <button className="chat-project" onClick={project.onOpen} title={t("Back to {name}", { name: project.name })}>
             <ChevronLeft />
             <span>{project.name}</span>
           </button>
@@ -352,9 +353,9 @@ export function Chat({
             className={"chip button terminal-toggle" + (terminalOpen ? " on" : "")}
             onClick={onToggleTerminal}
             title={
-              (terminalOpen ? "Hide" : "Show") +
-              ` terminals — ${terminalCount || "none"} running` +
-              " (they open in your home directory)"
+              terminalOpen
+                ? t("Hide terminals — {n} running (they open in your home directory)", { n: terminalCount || t("none") })
+                : t("Show terminals — {n} running (they open in your home directory)", { n: terminalCount || t("none") })
             }
           >
             <SquareTerminal />
@@ -363,7 +364,7 @@ export function Chat({
           <button
             className={"chip button canvas-toggle" + (canvasOpen ? " on" : "")}
             onClick={onToggleCanvas}
-            title={(canvasOpen ? "Hide" : "Show") + " the canvas"}
+            title={canvasOpen ? t("Hide the canvas") : t("Show the canvas")}
           >
             <AppWindow />
           </button>
@@ -391,10 +392,10 @@ export function Chat({
       {session.flagged_at && (
         <div className="chat-banner flagged continue-row">
           {session.kind && session.kind !== "incognito" ? (
-            "Stopped by a safety classifier; Loom goes on in a fresh session next time."
+            t("Stopped by a safety classifier; Loom goes on in a fresh session next time.")
           ) : (
             <>
-              Stopped by a safety classifier; later replies here may be too.
+              {t("Stopped by a safety classifier; later replies here may be too.")}
               {onContinue && !busy && <ContinueButton onContinue={onContinue} />}
             </>
           )}
@@ -532,12 +533,12 @@ function PinChip({ pinned, onPin }: { pinned: boolean; onPin: (pinned: boolean) 
       onClick={() => onPin(!pinned)}
       title={
         pinned
-          ? "Incognito, pinned: in Pinned, never deleted. Tap to unpin."
-          : "Incognito: no memory, not in Recents, deleted 30 days after its last message. Tap to pin."
+          ? t("Incognito, pinned: in Pinned, never deleted. Tap to unpin.")
+          : t("Incognito: no memory, not in Recents, deleted 30 days after its last message. Tap to pin.")
       }
     >
       <HatGlasses />
-      <span>{pinned ? "Unpin" : "Pin"}</span>
+      <span>{pinned ? t("Unpin") : t("Pin")}</span>
     </button>
   )
 }
@@ -554,7 +555,7 @@ function ContinueButton({ onContinue }: { onContinue: () => Promise<void> }) {
           onContinue().catch((e) => setState((e as Error).message))
         }}
       >
-        <CornerDownRight /> Continue in a new chat
+        <CornerDownRight /> {t("Continue in a new chat")}
       </button>
       {state !== "idle" && state !== "going" && <span className="failed">{state}</span>}
     </div>
@@ -591,7 +592,7 @@ function ReplyCard({
   const picked = replies.some((r) => lines.includes(r))
 
   return (
-    <div className="replies" role="group" aria-label="Suggested replies">
+    <div className="replies" role="group" aria-label={t("Suggested replies")}>
       {replies.map((reply) => {
         const on = lines.includes(reply)
         return (
@@ -608,7 +609,7 @@ function ReplyCard({
         )
       })}
       <button type="button" className="replies-send" disabled={!picked} onClick={onSend}>
-        Send
+        {t("Send")}
       </button>
     </div>
   )
@@ -671,20 +672,20 @@ function QuestionCard({
   const answered = picks.some((p) => p.length > 0)
 
   return (
-    <div className="replies questions" role="group" aria-label="Questions">
+    <div className="replies questions" role="group" aria-label={t("Questions")}>
       <div className="questions-head">
         <button
           type="button"
           className="questions-back"
           onClick={() => go(page - 1)}
           disabled={page === 0}
-          aria-label="Previous question"
+          aria-label={t("Previous question")}
         >
-          ‹ Back
+          ‹ {t("Back")}
         </button>
         <span className="questions-count">
           {page + 1}/{questions.length}
-          {questions[page]?.multi && " · Pick any"}
+          {questions[page]?.multi && ` · ${t("Pick any")}`}
         </span>
       </div>
       <div
@@ -718,11 +719,11 @@ function QuestionCard({
       </div>
       {page < last ? (
         <button type="button" className="replies-send next" onClick={() => go(page + 1)}>
-          Next
+          {t("Next")}
         </button>
       ) : (
         <button type="button" className="replies-send" disabled={!answered} onClick={onSend}>
-          Send
+          {t("Send")}
         </button>
       )}
     </div>
@@ -767,12 +768,12 @@ function MeetingFold({ text, at }: { text: string; at?: number }) {
   const [open, setOpen] = useState(false)
   const lines = text.split("\n").filter((l) => /^\[[^\]]*\] /.test(l))
   const summary = text.startsWith("【会议模式开始】")
-    ? "Meeting started"
+    ? t("Meeting started")
     : text.startsWith("【会议取消】")
-      ? "Meeting cancelled"
+      ? t("Meeting cancelled")
       : text.includes("【会议结束】")
-        ? `Meeting ended${lines.length ? ` · ${lines.length} lines` : ""}`
-        : `Transcript · ${lines.length} line${lines.length === 1 ? "" : "s"}`
+        ? lines.length ? t("Meeting ended · {n} lines", { n: lines.length }) : t("Meeting ended")
+        : lines.length === 1 ? t("Transcript · 1 line") : t("Transcript · {n} lines", { n: lines.length })
   return (
     <div className={"meeting-fold" + (open ? " open" : "")}>
       <button className="meeting-fold-head" onClick={() => setOpen(!open)} aria-expanded={open}>
@@ -795,14 +796,14 @@ function MeetingItem({ sessionId, onPick }: { sessionId: string; onPick: () => v
     <button
       role="menuitem"
       disabled={elsewhere}
-      title={elsewhere ? "A meeting is running in another chat" : undefined}
+      title={elsewhere ? t("A meeting is running in another chat") : undefined}
       onClick={() => {
         onPick()
         void (here ? stopMeeting() : openMeeting(sessionId))
       }}
     >
       {here ? <Square /> : <Mic />}
-      {here ? "End meeting" : "Meeting mode"}
+      {here ? t("End meeting") : t("Meeting mode")}
     </button>
   )
 }
@@ -856,7 +857,7 @@ function PaneMenu({
     <>
       <button
         className={"chip button pane-more" + (panes ? "" : " desk") + (panes && (terminalOpen || canvasOpen) ? " on" : "")}
-        title={panes ? "Model, terminals, canvas and more" : "Model and more"}
+        title={panes ? t("Model, terminals, canvas and more") : t("Model and more")}
         aria-haspopup="menu"
         aria-expanded={at !== null}
         onClick={(e) => {
@@ -876,7 +877,7 @@ function PaneMenu({
             ) : view === "continue" && onContinue ? (
               <>
                 <button role="menuitem" className="session-menu-back" onClick={() => setView("main")}>
-                  <ChevronLeft /> Continue in new chat
+                  <ChevronLeft /> {t("Continue in new chat")}
                 </button>
                 <div className="session-menu-sep" />
                 {offered.map((b) => (
@@ -895,7 +896,7 @@ function PaneMenu({
             <>
             <button role="menuitem" onClick={() => setView("model")}>
               <Cpu />
-              Model
+              {t("Model")}
               <span className="pane-menu-count">{modelLabel(session.model)}</span>
               <ChevronRight />
             </button>
@@ -904,12 +905,12 @@ function PaneMenu({
               <>
                 <button role="menuitem" onClick={() => pick(onToggleTerminal)}>
                   <SquareTerminal />
-                  {terminalOpen ? "Hide terminals" : "Terminals"}
+                  {terminalOpen ? t("Hide terminals") : t("Terminals")}
                   {terminalCount > 0 && <span className="pane-menu-count">{terminalCount}</span>}
                 </button>
                 <button role="menuitem" onClick={() => pick(onToggleCanvas)}>
                   <AppWindow />
-                  {canvasOpen ? "Hide canvas" : "Canvas"}
+                  {canvasOpen ? t("Hide canvas") : t("Canvas")}
                 </button>
               </>
             )}
@@ -918,9 +919,9 @@ function PaneMenu({
               <div className="new-menu-kind">
                 <button role="menuitem" onClick={() => pick(() => void onContinue().catch(() => {}))}>
                   <CornerDownRight />
-                  <span className="session-menu-label">Continue in new chat</span>
+                  <span className="session-menu-label">{t("Continue in new chat")}</span>
                 </button>
-                <button className="new-menu-more" title="Continue on another engine" onClick={() => setView("continue")}>
+                <button className="new-menu-more" title={t("Continue on another engine")} onClick={() => setView("continue")}>
                   <ChevronRight />
                 </button>
               </div>
@@ -928,13 +929,13 @@ function PaneMenu({
             {onShare && (
               <button role="menuitem" onClick={() => pick(onShare)}>
                 <ShareIcon />
-                Share…
+                {t("Share…")}
               </button>
             )}
             {onKeep && (
               <button role="menuitem" onClick={() => pick(onKeep)}>
                 <Inbox />
-                Keep chat
+                {t("Keep chat")}
               </button>
             )}
             <div className="session-menu-sep" />
@@ -943,7 +944,7 @@ function PaneMenu({
             {/* A home-screen app has no reload of its own. */}
             <button role="menuitem" onClick={() => location.reload()}>
               <RotateCw />
-              Reload
+              {t("Reload")}
             </button>
             </>
             )}
@@ -1118,17 +1119,16 @@ function Timeline({
             // Scrolling up gets here first and loads more on its own; this is
             // for `gg`, which lands on it, and for anyone who would rather click.
             <button type="button" className="notice show-earlier" onClick={showMore}>
-              {hidden} earlier
+              {t("{n} earlier", { n: hidden })}
             </button>
           ) : truncatedBefore ? (
             <div className="notice">
-              earlier messages are no longer kept in memory (up to #
-              {truncatedBefore})
+              {t("earlier messages are no longer kept in memory (up to #{n})", { n: truncatedBefore })}
             </div>
           ) : null}
 
           {items.length === 0 && !before && (
-            <div className="empty">Send a message to start.</div>
+            <div className="empty">{t("Send a message to start.")}</div>
           )}
 
           {visible.map((item, n) => (
@@ -1149,8 +1149,8 @@ function Timeline({
         <button
           className="to-bottom"
           onClick={toBottom}
-          title="Jump to the latest"
-          aria-label="Jump to the latest"
+          title={t("Jump to the latest")}
+          aria-label={t("Jump to the latest")}
         >
           <ArrowDown />
         </button>
@@ -1161,7 +1161,7 @@ function Timeline({
 
 const noAnswer = () => {}
 const dayOf = (ms: number) =>
-  new Date(ms).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })
+  new Date(ms).toLocaleDateString(locale, { weekday: "short", month: "short", day: "numeric" })
 
 /**
  * Earlier sessions of a thread, read-only, loaded a day at a time on demand:
@@ -1211,7 +1211,7 @@ function EarlierDays({ ids, currentAt, open }: { ids: string[]; currentAt: numbe
       <div ref={ref} hidden />
       {next && !failed && (
         <button type="button" className="notice show-earlier" onClick={load} disabled={loading}>
-          {loading ? "loading…" : "earlier days"}
+          {loading ? t("loading…") : t("earlier days")}
         </button>
       )}
       {[...days].reverse().map((day) => (
@@ -1283,13 +1283,13 @@ function ItemView({ item, sessionId, onAnswer, nested }: ItemProps) {
             {item.files.length > 0 && <SentFiles sessionId={sessionId} files={item.files} />}
             {item.refs.length > 0 && <SentRefs refs={item.refs} />}
             {item.uploads && item.uploads.length > 0 && <LocalFiles files={item.uploads} sending={!item.failed} />}
-            {item.queued && <span className="tag">queued</span>}
-            {item.origin === "phone" && <span className="tag">phone</span>}
-            {item.origin === "cron" && <span className="tag"><ClockIcon /> cron</span>}
-            {item.origin === "dream" && <span className="tag"><Moon /> dream</span>}
-            {item.origin === "tidy" && <span className="tag"><Merge /> merged</span>}
-            {item.origin === "handoff" && <span className="tag"><Forward /> handed off</span>}
-            {item.origin === "voice" && <span className="tag"><AudioLines /> spoken</span>}
+            {item.queued && <span className="tag">{t("queued")}</span>}
+            {item.origin === "phone" && <span className="tag">{t("phone")}</span>}
+            {item.origin === "cron" && <span className="tag"><ClockIcon /> {t("cron")}</span>}
+            {item.origin === "dream" && <span className="tag"><Moon /> {t("dream")}</span>}
+            {item.origin === "tidy" && <span className="tag"><Merge /> {t("merged")}</span>}
+            {item.origin === "handoff" && <span className="tag"><Forward /> {t("handed off")}</span>}
+            {item.origin === "voice" && <span className="tag"><AudioLines /> {t("spoken")}</span>}
             {item.at && <Clock at={item.at} />}
           </div>
           {item.text.trim() !== "" && !item.pending && <MessageCopy text={item.text} />}
@@ -1312,7 +1312,7 @@ function ItemView({ item, sessionId, onAnswer, nested }: ItemProps) {
       // Opus returns thinking blocks with empty text under the default
       // display, so the fallback is the normal case rather than an edge case.
       if (item.text.trim() === "" || nested)
-        return <div className="thinking">{item.text.trim() || "thought for a moment"}</div>
+        return <div className="thinking">{item.text.trim() || t("thought for a moment")}</div>
       return <ThinkingFold text={item.text} streaming={item.streaming} />
 
     case "tool":
@@ -1402,18 +1402,18 @@ function UnsentMark({ id, reason }: { id: string; reason: string }) {
 
   return (
     <span className="unsent">
-      <button ref={mark} className="unsent-mark" title={`Not sent: ${reason}`} aria-label="Not sent" onClick={toggle}>
+      <button ref={mark} className="unsent-mark" title={t("Not sent: {reason}", { reason })} aria-label={t("Not sent")} onClick={toggle}>
         !
       </button>
       {at &&
         createPortal(
           <span className="unsent-menu" role="menu" ref={menu} style={at}>
-            <span className="unsent-why">Not sent: {reason}</span>
+            <span className="unsent-why">{t("Not sent: {reason}", { reason })}</span>
             <button role="menuitem" onClick={() => (setAt(null), resend(id))}>
-              Resend
+              {t("Resend")}
             </button>
             <button role="menuitem" className="danger" onClick={() => (setAt(null), discard(id))}>
-              Delete
+              {t("Delete")}
             </button>
           </span>,
           document.body,
@@ -1429,7 +1429,7 @@ const MENU_HEIGHT = 150
 // Shown in local time; the expression itself is UTC, and says so.
 const when = (iso: string | null) =>
   iso
-    ? new Date(iso).toLocaleString(undefined, {
+    ? new Date(iso).toLocaleString(locale, {
         month: "short",
         day: "numeric",
         weekday: "short",
@@ -1437,10 +1437,10 @@ const when = (iso: string | null) =>
         minute: "2-digit",
         hour12: false,
       })
-    : "never"
+    : t("never")
 
 function CronJobs({ jobs }: { jobs: CronJob[] }) {
-  if (jobs.length === 0) return <div className="notice">no scheduled jobs</div>
+  if (jobs.length === 0) return <div className="notice">{t("no scheduled jobs")}</div>
 
   return (
     <div className="cron-jobs">
@@ -1452,8 +1452,8 @@ function CronJobs({ jobs }: { jobs: CronJob[] }) {
             <span className="cron-dim">UTC</span>
           </div>
           <div className="cron-dim">
-            → {job.target_title ?? job.target} · next {when(job.next_at)}
-            {job.last_run_at && <> · last {when(job.last_run_at)}</>}
+            → {job.target_title ?? job.target} · {t("next {time}", { time: when(job.next_at) })}
+            {job.last_run_at && <> · {t("last {time}", { time: when(job.last_run_at) })}</>}
           </div>
           {job.last_error && <div className="cron-error">{job.last_error}</div>}
           <div className="cron-dim cron-id">{job.id}</div>
@@ -1536,7 +1536,7 @@ function Title({
         <span
           ref={nameRef}
           className={"chat-name" + (shift > 0 ? " marquee" : "")}
-          title="Double-click to rename"
+          title={t("Double-click to rename")}
           style={
             shift > 0
               ? ({
@@ -1580,15 +1580,17 @@ function QueuePanel({
             running turn, or when the session was stopped. A message typed
             mid-turn normally goes straight in. */}
         {interrupted
-          ? `${messages.length} message${messages.length > 1 ? "s" : ""} parked — they go out with your next one`
-          : `${messages.length} waiting — the turn would not take it`}
+          ? messages.length > 1
+            ? t("{n} messages parked — they go out with your next one", { n: messages.length })
+            : t("1 message parked — they go out with your next one")
+          : t("{n} waiting — the turn would not take it", { n: messages.length })}
       </div>
       {messages.map((text, i) => (
         <div className="queue-item" key={i}>
           <span className="queue-text">{text}</span>
           <button
             className="queue-drop"
-            title="Discard this message"
+            title={t("Discard this message")}
             onClick={() => onDrop(i)}
           >
             <X />
@@ -1656,11 +1658,11 @@ function FileCard({
           <span className="file-name">{name}</span>
         </>
       )}
-      {loading && <span className="file-spinner" aria-label="loading" />}
+      {loading && <span className="file-spinner" aria-label={t("loading")} />}
       {onRemove && (
         <button
           className="file-drop"
-          title="Remove"
+          title={t("Remove")}
           onClick={(e) => {
             e.stopPropagation()
             onRemove()
@@ -1728,13 +1730,13 @@ function RefChip({ title, onClick, onRemove }: { title: string; onClick?: () => 
   return (
     <span
       className={"ref-chip" + (onClick ? " clickable" : "")}
-      title={onRemove ? `${title} — the agent reads it if it needs to` : title}
+      title={onRemove ? t("{title} — the agent reads it if it needs to", { title }) : title}
       onClick={onClick}
     >
       <MessageSquare />
       <span className="ref-chip-title">{title}</span>
       {onRemove && (
-        <button className="ref-chip-x" title="Remove" onClick={onRemove}>
+        <button className="ref-chip-x" title={t("Remove")} onClick={onRemove}>
           <X />
         </button>
       )}
@@ -1790,7 +1792,7 @@ function SentFile({ sessionId, file }: { sessionId: string; file: AgentFile }) {
       image={isThumbnail(file.content_type) ? blobUrl(attachmentUrl(sessionId, file.path)) : null}
       busy={state === "busy"}
       error={typeof state === "object" ? state.error : null}
-      title={`${item ? "Show" : "Download"} ${file.name} · ${formatBytes(file.size)}`}
+      title={`${item ? t("Show {name}", { name: file.name }) : t("Download {name}", { name: file.name })} · ${formatBytes(file.size)}`}
       onClick={item ? () => openCanvas(item) : download}
     />
   )
@@ -1844,7 +1846,7 @@ function OutputCard({ sessionId, file }: { sessionId: string; file: OutputFile }
   }
 
   const size = formatBytes(file.size)
-  const what = dir ? `${file.files} file${file.files === 1 ? "" : "s"} · ${size}` : size
+  const what = dir ? `${file.files === 1 ? t("1 file") : t("{n} files", { n: file.files ?? 0 })} · ${size}` : size
 
   return (
     <FileCard
@@ -1854,8 +1856,8 @@ function OutputCard({ sessionId, file }: { sessionId: string; file: OutputFile }
       busy={state === "busy"}
       error={typeof state === "object" ? state.error : null}
       title={
-        `${item ? "Show" : dir ? "Download as a zip:" : "Download"} ${file.path} · ${what}` +
-        (file.updated ? " · updated" : "")
+        `${item ? t("Show {name}", { name: file.path }) : dir ? t("Download as a zip: {name}", { name: file.path }) : t("Download {name}", { name: file.path })} · ${what}` +
+        (file.updated ? ` · ${t("updated")}` : "")
       }
       onClick={item ? () => openCanvas(item) : download}
     />
@@ -1896,7 +1898,7 @@ function DownloadLink({
     <button
       type="button"
       className={className + (state === "busy" ? " busy" : "") + (failed ? " failed" : "")}
-      title={failed ? state.error : `Download ${path}`}
+      title={failed ? state.error : t("Download {name}", { name: path })}
       onClick={start}
     >
       {label}
@@ -1970,7 +1972,9 @@ function ToolGroup({
     <div className={"tool group" + (open ? " open" : "") + (running ? " running" : "")}>
       <div className="tool-head" onClick={() => setOpen((v) => !v)}>
         <span className="tool-name">
-          {running ? "using" : "used"} {item.tools} tool{item.tools === 1 ? "" : "s"}
+          {running
+            ? item.tools === 1 ? t("using 1 tool") : t("using {n} tools", { n: item.tools })
+            : item.tools === 1 ? t("used 1 tool") : t("used {n} tools", { n: item.tools })}
         </span>
         <span className="tool-summary">{names.join(", ")}</span>
         <span className={"tool-state" + (item.failed > 0 ? " bad" : "")}>
@@ -2005,7 +2009,7 @@ function ThinkingFold({ text, streaming }: { text: string; streaming: boolean })
   return (
     <div className="thinking-fold">
       <button type="button" className="thinking-head" onClick={() => setOpen((v) => !v)}>
-        {streaming ? "thinking…" : "thought"}
+        {streaming ? t("thinking…") : t("thought")}
         {open ? <ChevronDown /> : <ChevronRight />}
       </button>
       {open && <div className="thinking">{text.trim()}</div>}
@@ -2021,7 +2025,7 @@ function TurnLine({ item }: { item: Extract<TimelineItem, { kind: "turn" }> }) {
     parts.push(
       item.contextWindow
         ? `${formatTokens(item.contextTokens)} / ${formatTokens(item.contextWindow)}`
-        : `${formatTokens(item.contextTokens)} ctx`,
+        : t("{n} ctx", { n: formatTokens(item.contextTokens) }),
     )
   }
   const model = item.model ? modelName(item.model) : null
@@ -2035,7 +2039,7 @@ function TurnLine({ item }: { item: Extract<TimelineItem, { kind: "turn" }> }) {
       {model && " · "}
       {model && (
         <span className={"turn-model" + (off ? " off" : "")} title={item.model ?? undefined}>
-          {off ? `${model}, not ${off}` : model}
+          {off ? t("{model}, not {expected}", { model, expected: off }) : model}
         </span>
       )}
     </div>
@@ -2047,7 +2051,7 @@ function TurnLine({ item }: { item: Extract<TimelineItem, { kind: "turn" }> }) {
 function Clock({ at }: { at: number }) {
   const date = new Date(at)
   const today = date.toDateString() === new Date().toDateString()
-  const text = date.toLocaleString(undefined, {
+  const text = date.toLocaleString(locale, {
     ...(today ? {} : { month: "short", day: "numeric" }),
     ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }),
     hour: "2-digit",
@@ -2055,7 +2059,7 @@ function Clock({ at }: { at: number }) {
     hour12: false,
   })
   return (
-    <time className="clock" dateTime={date.toISOString()} title={date.toLocaleString()}>
+    <time className="clock" dateTime={date.toISOString()} title={date.toLocaleString(locale)}>
       {text}
     </time>
   )
@@ -2074,8 +2078,8 @@ function Working({ status, queued }: { status: string; queued: number }) {
       {/* `starting` is the backend booting — seconds for a cold Claude Code
           process; `classifying` the first message waiting for its project.
           Saying so beats looking hung. */}
-      {status === "classifying" ? "Choosing a project…" : status === "starting" ? "Starting…" : "Working…"}
-      {queued > 0 && status !== "classifying" ? ` · ${queued} queued` : ""}
+      {status === "classifying" ? t("Choosing a project…") : status === "starting" ? t("Starting…") : t("Working…")}
+      {queued > 0 && status !== "classifying" ? ` · ${t("{n} queued", { n: queued })}` : ""}
     </div>
   )
 }
@@ -2094,9 +2098,9 @@ function TwoLines() {
 // What a message can be instead of a prompt. `/compact` goes to the backend
 // (Codex's adapter turns it into an RPC); `/reload` and `/cron` are loom's own.
 const COMMANDS = [
-  { name: "/compact", hint: "summarize the conversation to free up context" },
-  { name: "/reload", hint: "reload Claude Code and Codex config: settings, MCP, skills" },
-  { name: "/cron", hint: "list every scheduled job" },
+  { name: "/compact", hint: t("summarize the conversation to free up context") },
+  { name: "/reload", hint: t("reload Claude Code and Codex config: settings, MCP, skills") },
+  { name: "/cron", hint: t("list every scheduled job") },
 ]
 
 // Only a message that *starts* with `/` is a command, and only while the first
@@ -2277,10 +2281,10 @@ function Composer({
           rows={1}
           placeholder={
             busy
-              ? "Steer the agent mid-turn…"
+              ? t("Steer the agent mid-turn…")
               : interrupted
-                ? "Stopped — type to continue"
-                : "Message the agent…"
+                ? t("Stopped — type to continue")
+                : t("Message the agent…")
           }
           onChange={(e) => {
             setText(e.target.value)
@@ -2360,7 +2364,7 @@ function Composer({
             <button
               className="composer-btn stop"
               onClick={onInterrupt}
-              title="Stop the turn"
+              title={t("Stop the turn")}
             >
               <Square fill="currentColor" />
             </button>
@@ -2375,12 +2379,12 @@ function Composer({
               disabled={!sendable}
               title={
                 attachments.preparing
-                  ? "Preparing…"
+                  ? t("Preparing…")
                   : interrupted
-                    ? "Continue"
+                    ? t("Continue")
                     : busy
-                      ? "Send — it reaches the agent mid-turn"
-                      : "Send"
+                      ? t("Send — it reaches the agent mid-turn")
+                      : t("Send")
               }
             >
               <ArrowUp />
@@ -2437,7 +2441,7 @@ function PlusMenu({
     <div className="plus" ref={root}>
       <button
         className={"composer-btn attach" + (open ? " open" : "")}
-        title="Attach files or a chat — or drop files anywhere in the conversation"
+        title={t("Attach files or a chat — or drop files anywhere in the conversation")}
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
@@ -2447,12 +2451,12 @@ function PlusMenu({
         <div className="plus-pop" role="menu">
           <button role="menuitem" onClick={() => (setOpen(false), onFiles())}>
             <Paperclip />
-            <span className="session-menu-label">Files</span>
+            <span className="session-menu-label">{t("Files")}</span>
           </button>
           {recent.length > 0 && (
             <button role="menuitem" onClick={() => (setOpen(false), setChoosing(true))}>
               <MessageSquare />
-              <span className="session-menu-label">Reference a chat…</span>
+              <span className="session-menu-label">{t("Reference a chat…")}</span>
             </button>
           )}
         </div>
@@ -2502,23 +2506,23 @@ function ChatPicker({
 
   return createPortal(
     <div className="modal-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal chat-picker" role="dialog" aria-label="Reference a chat">
+      <div className="modal chat-picker" role="dialog" aria-label={t("Reference a chat")}>
         <div className="modal-head">
-          <span>Reference a chat</span>
-          <button className="icon-btn" title="Close" onClick={onClose}>
+          <span>{t("Reference a chat")}</span>
+          <button className="icon-btn" title={t("Close")} onClick={onClose}>
             <X />
           </button>
         </div>
         <input
           ref={input}
           className="chat-picker-search"
-          placeholder="Filter by title"
+          placeholder={t("Filter by title")}
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
         <div className="chat-picker-hint">
-          The agent gets where it is, and reads it only if it needs to.
-          {full && ` At most ${MAX_REFS} per message.`}
+          {t("The agent gets where it is, and reads it only if it needs to.")}
+          {full && t(" At most {n} per message.", { n: MAX_REFS })}
         </div>
         <div className="chat-picker-list">
           {shown.map((s) => {
@@ -2530,12 +2534,12 @@ function ChatPicker({
                 onClick={() => onPick({ id: s.id, title: s.title ?? "Untitled" })}
               >
                 <MessageSquare />
-                <span className="session-menu-label">{s.title ?? "Untitled"}</span>
+                <span className="session-menu-label">{s.title ?? t("Untitled")}</span>
                 {on && <Check className="chat-picker-on" />}
               </button>
             )
           })}
-          {shown.length === 0 && <div className="chat-picker-none">No chat matches.</div>}
+          {shown.length === 0 && <div className="chat-picker-none">{t("No chat matches.")}</div>}
         </div>
       </div>
     </div>,

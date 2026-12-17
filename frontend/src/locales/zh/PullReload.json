@@ -1,0 +1,8 @@
+{
+  "Reload": "重新加载",
+  "Reload Loom?": "重新加载 Loom？",
+  "Hard reload fetches everything fresh from the server, for when an old version keeps showing.": "强制重新加载会从服务器重新获取全部内容，适用于一直显示旧版本的情况。",
+  "Cancel": "取消",
+  "Reloading…": "正在重新加载…",
+  "Hard reload": "强制重新加载"
+}

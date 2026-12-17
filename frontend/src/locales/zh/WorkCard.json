@@ -1,0 +1,16 @@
+{
+  "Carrying on in a minute": "一分钟后继续",
+  "For the work session": "给工作会话",
+  "Needs you": "需要你处理",
+  "New KPI": "新建 KPI",
+  "Note": "备注",
+  "Report": "报告",
+  "Sleeping until the heartbeat": "休眠到下次心跳",
+  "Sleeping until {time}": "休眠到 {time}",
+  "Sleeping {duration}": "休眠 {duration}",
+  "Starting work now": "现在开始工作",
+  "due {date}": "截止 {date}",
+  "work card…": "工作卡…",
+  "{n} h": "{n} 小时",
+  "{n} min": "{n} 分钟"
+}

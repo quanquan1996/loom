@@ -1,5 +1,6 @@
 import { createPortal } from "react-dom"
 import { useEffect, useRef, useState, type RefObject } from "react"
+import { t } from "./i18n"
 
 // How far one pull past the edge has to go, how many pulls ask, and how long
 // the run may take. A deliberate tug, three times: a scroll that merely lands on
@@ -102,13 +103,13 @@ export function ReloadDialog({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false)
   return createPortal(
     <div className="modal-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal confirm" role="alertdialog" aria-label="Reload">
-        <div className="modal-head">Reload Loom?</div>
+      <div className="modal confirm" role="alertdialog" aria-label={t("Reload")}>
+        <div className="modal-head">{t("Reload Loom?")}</div>
         <div className="confirm-body">
-          <p>Hard reload fetches everything fresh from the server, for when an old version keeps showing.</p>
+          <p>{t("Hard reload fetches everything fresh from the server, for when an old version keeps showing.")}</p>
           <div className="confirm-actions">
             <button className="text-btn" onClick={onClose}>
-              Cancel
+              {t("Cancel")}
             </button>
             <button
               className="text-btn"
@@ -118,10 +119,10 @@ export function ReloadDialog({ onClose }: { onClose: () => void }) {
                 void hardReload()
               }}
             >
-              {busy ? "Reloading…" : "Hard reload"}
+              {busy ? t("Reloading…") : t("Hard reload")}
             </button>
             <button className="text-btn" disabled={busy} onClick={() => location.reload()}>
-              Reload
+              {t("Reload")}
             </button>
           </div>
         </div>

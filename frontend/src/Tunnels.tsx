@@ -1,6 +1,7 @@
 import { Plus, Trash2 } from "lucide-react"
 import { useEffect, useState } from "react"
 import { authHeaders, type Device } from "./api"
+import { t } from "./i18n"
 
 /**
  * Settings → P2P tunnels (`Loom.Tunnels`): saved pairs of a port on one
@@ -33,8 +34,8 @@ async function call(method: string, path = "", body?: object): Promise<{ tunnels
     headers: { "Content-Type": "application/json", ...authHeaders() },
     body: body && JSON.stringify(body),
   }).catch(() => null)
-  if (!res) return { error: "loom is unreachable" }
-  return res.json().catch(() => ({ error: `request failed: ${res.status}` }))
+  if (!res) return { error: t("loom is unreachable") }
+  return res.json().catch(() => ({ error: t("request failed: {status}", { status: res.status }) }))
 }
 
 export function TunnelsPage() {
@@ -56,11 +57,11 @@ export function TunnelsPage() {
       .then((b) => setDevices(b.nodes ?? []))
       .catch(() => {})
     // While the page is open: how each is doing, and the minutes left.
-    const t = setInterval(() => {
+    const iv = setInterval(() => {
       void call("GET").then((r) => r.tunnels && setTunnels(r.tunnels))
       tick((n) => n + 1)
     }, 2000)
-    return () => clearInterval(t)
+    return () => clearInterval(iv)
   }, [])
 
   const usable = devices.filter((d) => d.os && TUNNEL_OS.includes(d.os))
@@ -68,30 +69,31 @@ export function TunnelsPage() {
   return (
     <div className="tunnels">
       <p className="settings-hint">
-        A port on one device that reaches a port on another, straight between the two — no relay. Each
-        switch-on lasts 60 minutes. The target port must be in that device's forward_ports.
+        {t(
+          "A port on one device that reaches a port on another, straight between the two — no relay. Each switch-on lasts 60 minutes. The target port must be in that device's forward_ports.",
+        )}
       </p>
-      {tunnels?.length === 0 && !adding && <p className="settings-hint">None yet.</p>}
-      {tunnels?.map((t) => (
-        <div className="settings-row tunnel" key={t.id}>
+      {tunnels?.length === 0 && !adding && <p className="settings-hint">{t("None yet.")}</p>}
+      {tunnels?.map((tn) => (
+        <div className="settings-row tunnel" key={tn.id}>
           <div className="settings-text">
-            <span className="settings-label">{t.name}</span>
+            <span className="settings-label">{tn.name}</span>
             <span className="settings-hint">
-              {t.from_name ?? "?"} 127.0.0.1:{t.from_port} → {t.to_name ?? "?"} :{t.to_port}
+              {tn.from_name ?? "?"} 127.0.0.1:{tn.from_port} → {tn.to_name ?? "?"} :{tn.to_port}
             </span>
-            <span className={"settings-hint tunnel-state " + (t.state ?? "")}>{status(t)}</span>
+            <span className={"settings-hint tunnel-state " + (tn.state ?? "")}>{status(tn)}</span>
           </div>
           <button
             role="switch"
-            aria-checked={t.on}
-            aria-label={t.name}
-            className={"switch" + (t.on ? " on" : "")}
-            onClick={() => void call("PUT", `/${t.id}/switch`, { on: !t.on }).then(apply)}
+            aria-checked={tn.on}
+            aria-label={tn.name}
+            className={"switch" + (tn.on ? " on" : "")}
+            onClick={() => void call("PUT", `/${tn.id}/switch`, { on: !tn.on }).then(apply)}
           />
           <button
             className="icon-btn"
-            title="Delete"
-            onClick={() => confirm(`Delete “${t.name}”?`) && void call("DELETE", `/${t.id}`).then(apply)}
+            title={t("Delete")}
+            onClick={() => confirm(t("Delete “{name}”?", { name: tn.name })) && void call("DELETE", `/${tn.id}`).then(apply)}
           >
             <Trash2 />
           </button>
@@ -109,7 +111,7 @@ export function TunnelsPage() {
         />
       ) : (
         <button className="settings-action tunnel-new" onClick={() => setAdding(true)}>
-          <Plus /> New tunnel
+          <Plus /> {t("New tunnel")}
         </button>
       )}
       {error && <p className="device-error">{error}</p>}
@@ -117,24 +119,24 @@ export function TunnelsPage() {
   )
 }
 
-function status(t: Tunnel): string {
-  if (!t.on) {
-    if (t.state === "failed") return `Off — failed: ${t.error ?? "unknown"}`
-    if (t.state === "closed" && t.error) return `Off — ${t.error}`
-    return "Off"
+function status(tn: Tunnel): string {
+  if (!tn.on) {
+    if (tn.state === "failed") return t("Off — failed: {error}", { error: tn.error ?? t("unknown") })
+    if (tn.state === "closed" && tn.error) return t("Off — {error}", { error: tn.error })
+    return t("Off")
   }
-  const left = t.until ? Math.max(0, Math.ceil((t.until * 1000 - Date.now()) / 60000)) : 0
-  const mins = `${left} min left`
-  switch (t.state) {
+  const left = tn.until ? Math.max(0, Math.ceil((tn.until * 1000 - Date.now()) / 60000)) : 0
+  const mins = t("{n} min left", { n: left })
+  switch (tn.state) {
     case "connected": {
       const ip = (s: string | null) => (s ?? "").split(" ")[0]
-      const conns = t.conns ? ` · ${t.conns} connection${t.conns > 1 ? "s" : ""}` : ""
-      return `Direct · ${ip(t.local)} ↔ ${ip(t.remote)}${conns} · ${mins}`
+      const conns = tn.conns ? " · " + (tn.conns > 1 ? t("{n} connections", { n: tn.conns }) : t("1 connection")) : ""
+      return `${t("Direct")} · ${ip(tn.local)} ↔ ${ip(tn.remote)}${conns} · ${mins}`
     }
     case "checking":
-      return `Punching through… · ${mins}`
+      return `${t("Punching through…")} · ${mins}`
     default:
-      return `Starting… · ${mins}`
+      return `${t("Starting…")} · ${mins}`
   }
 }
 
@@ -167,18 +169,18 @@ function NewTunnel({
   return (
     <div className="tunnel-form">
       <label>
-        Name
-        <input value={name} placeholder="e.g. Home Mac screen" onChange={(e) => setName(e.target.value)} />
+        {t("Name")}
+        <input value={name} placeholder={t("e.g. Home Mac screen")} onChange={(e) => setName(e.target.value)} />
       </label>
       <label>
-        From (listens on 127.0.0.1)
+        {t("From (listens on 127.0.0.1)")}
         <span className="tunnel-pair">
           {pick(from, setFrom)}
           <input inputMode="numeric" value={fromPort} onChange={(e) => setFromPort(e.target.value)} />
         </span>
       </label>
       <label>
-        To (dials 127.0.0.1)
+        {t("To (dials 127.0.0.1)")}
         <span className="tunnel-pair">
           {pick(to, setTo)}
           <input inputMode="numeric" value={toPort} onChange={(e) => setToPort(e.target.value)} />
@@ -186,7 +188,7 @@ function NewTunnel({
       </label>
       <div className="tunnel-actions">
         <button className="settings-action" onClick={onCancel}>
-          Cancel
+          {t("Cancel")}
         </button>
         <button
           className="settings-action primary"
@@ -197,7 +199,7 @@ function NewTunnel({
             setBusy(false)
           }}
         >
-          Save
+          {t("Save")}
         </button>
       </div>
     </div>

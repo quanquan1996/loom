@@ -1,0 +1,20 @@
+{
+  "Back to the chat": "返回会话",
+  "Hide the files": "隐藏文件",
+  "All files in this session": "此会话的所有文件",
+  "canvas": "画布",
+  "Back beside the chat (Esc)": "回到会话旁 (Esc)",
+  "Full window": "全窗口",
+  "Reload": "重新加载",
+  "Download {path} as a zip": "将 {path} 下载为 zip",
+  "Download {path}": "下载 {path}",
+  "loading…": "加载中…",
+  "Pick a file to show it here.": "选择一个文件在此显示。",
+  "No session selected.": "未选择会话。",
+  "Fit to the pane": "适应窗格",
+  "Actual size": "实际大小",
+  "could not load: {error}": "无法加载：{error}",
+  "Cut short at 1 MB. Download for the rest.": "仅显示前 1 MB，下载可查看全部。",
+  "empty": "空",
+  "First {n} of {total} rows. Download for the rest.": "共 {total} 行，显示前 {n} 行。下载可查看全部。"
+}

@@ -20,6 +20,7 @@ import {
   type Snapshot,
   type Transcript,
 } from "./agent"
+import { t as tr } from "./i18n"
 
 // Shown as the `origin` on messages so a transcript read on one device says
 // where each message was typed.
@@ -59,7 +60,7 @@ const SLOW_ACK_MS = 3_000
 const UNSENT_KEY = (id: string) => `loom_unsent_${id}`
 
 const unsentOf = (pending: PendingMessage[]): PendingMessage[] =>
-  pending.map((p) => (p.failed ? p : { ...p, failed: "the connection dropped before it was confirmed" }))
+  pending.map((p) => (p.failed ? p : { ...p, failed: tr("the connection dropped before it was confirmed") }))
 
 function loadUnsent(id: string): PendingMessage[] {
   try {
@@ -177,7 +178,7 @@ export function useAgent(
         },
         () => {
           if (torn) return
-          setJoinError("Can't reach the server to start this chat — trying again…")
+          setJoinError(tr("Can't reach the server to start this chat — trying again…"))
           retry = setTimeout(wait, 3000)
         },
       )
@@ -253,10 +254,10 @@ export function useAgent(
             }, 0)
         })
         .receive("error", (resp: { reason?: string }) =>
-          setJoinError(resp?.reason ?? "join failed"),
+          setJoinError(resp?.reason ?? tr("join failed")),
         )
         .receive("timeout", () => {
-          setJoinError("join timed out")
+          setJoinError(tr("join timed out"))
           // A join that never answers is mostly a socket that opened and then
           // died (mobile networks); have it checked rather than waiting out
           // the heartbeat, so the rejoin goes over a live one.
@@ -302,7 +303,7 @@ export function useAgent(
     const fail = (reason: string) => setTranscript((t) => markPending(t, p.clientMsgId, reason))
     // A new chat's channel opens once the server has it; see `whenCreated`.
     if (!channel) {
-      if (waited >= SUBMIT_TIMEOUT_MS) return fail("not connected")
+      if (waited >= SUBMIT_TIMEOUT_MS) return fail(tr("not connected"))
       setTimeout(() => push(p, waited + 250), 250)
       return
     }
@@ -338,7 +339,7 @@ export function useAgent(
         clearTimeout(slow)
         if (!latest()) return
         settle()
-        fail(resp?.reason ?? "the server refused it")
+        fail(resp?.reason ?? tr("the server refused it"))
       })
       // phoenix.js still sends a push that timed out once the channel is back,
       // so a message marked here can arrive after all; its event clears it.
@@ -346,7 +347,7 @@ export function useAgent(
         clearTimeout(slow)
         if (!latest()) return
         settle()
-        fail("no answer — the connection may be weak")
+        fail(tr("no answer — the connection may be weak"))
       })
   }, [])
   pushRef.current = push
@@ -361,12 +362,12 @@ export function useAgent(
   const send = useCallback((p: PendingMessage) => {
     const fail = (reason: string) => setTranscript((t) => markPending(t, p.clientMsgId, reason))
     const uploads = p.uploads ?? []
-    if (!sessionId) return fail("not connected")
+    if (!sessionId) return fail(tr("not connected"))
     if (uploads.length === 0) {
-      whenMade(sessionId).then(() => push(p), () => fail("couldn't start this chat — the connection may be weak"))
+      whenMade(sessionId).then(() => push(p), () => fail(tr("couldn't start this chat — the connection may be weak")))
       return
     }
-    if (uploads.some((u) => !u.blob)) return fail("its files were lost when the page reloaded — attach them again")
+    if (uploads.some((u) => !u.blob)) return fail(tr("its files were lost when the page reloaded — attach them again"))
 
     const blobs = uploads.map((u) => (u.blob instanceof File ? u.blob : new File([u.blob!], u.name, { type: u.type })))
     // A large file reports how far it is; the bubble's card shows it.
@@ -391,7 +392,7 @@ export function useAgent(
         setTranscript((t) => updatePending(t, next))
         push(next)
       },
-      (e: unknown) => fail(e instanceof Error ? e.message : "upload failed"),
+      (e: unknown) => fail(e instanceof Error ? e.message : tr("upload failed")),
     )
   }, [sessionId, push])
 
