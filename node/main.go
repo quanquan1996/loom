@@ -37,6 +37,9 @@ On a device:
   loom-node uninstall
   loom-node control <path> [k=v ...]        drive the screen via the app (Android)
   loom-node version
+
+  --profile NAME (any command on a device) is a second node on this OS account,
+  joined to another loom, with its own binary, config, state and service.
 `
 
 func main() {
@@ -45,10 +48,19 @@ func main() {
 		os.Exit(2)
 	}
 
-	args := os.Args[2:]
+	all, err := takeProfile(os.Args[1:])
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "loom-node:", err)
+		os.Exit(2)
+	}
+	if len(all) == 0 {
+		fmt.Fprint(os.Stderr, usage)
+		os.Exit(2)
+	}
+	args := all[1:]
 	var code int
 
-	switch os.Args[1] {
+	switch all[0] {
 	case "list":
 		code = cliList(args)
 	case "exec":
@@ -72,7 +84,7 @@ func main() {
 	case "help", "--help", "-h":
 		fmt.Print(usage)
 	default:
-		fmt.Fprintf(os.Stderr, "loom-node: unknown command %q\n\n%s", os.Args[1], usage)
+		fmt.Fprintf(os.Stderr, "loom-node: unknown command %q\n\n%s", all[0], usage)
 		code = 2
 	}
 

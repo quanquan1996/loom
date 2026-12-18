@@ -167,6 +167,32 @@ defmodule LoomWeb.NodeTest do
       assert get(build_conn(), "/node/install/#{code}").status == 404
       assert get(build_conn(), "/node/install/#{code}/ps1").resp_body =~ "Write-Error"
     end
+
+    test "with LOOM_NODE_PROFILE, both scripts install that profile's own binary" do
+      Application.put_env(:loom, :node_profile, "wife")
+      on_exit(fn -> Application.delete_env(:loom, :node_profile) end)
+
+      {:ok, _node, code} = Nodes.create("pc#{System.unique_integer([:positive])}")
+      sh = get(build_conn(), "/node/install/#{code}").resp_body
+      assert sh =~ ~s(mv "$tmp" "$bin/loom-node-wife")
+      assert sh =~ ~s(--shell "${SHELL:-/bin/sh}" --profile wife)
+
+      {:ok, _node, code} = Nodes.create("pc#{System.unique_integer([:positive])}")
+      ps = get(build_conn(), "/node/install/#{code}/ps1").resp_body
+      assert ps =~ "Join-Path $dir 'loom-node-wife.exe'"
+      assert ps =~ "--token-stdin --profile wife"
+
+      Application.put_env(:loom, :node_profile, "Bad Name")
+      {:ok, _node, code} = Nodes.create("pc#{System.unique_integer([:positive])}")
+      refute get(build_conn(), "/node/install/#{code}").resp_body =~ "--profile"
+    end
+
+    test "without a profile the script is the default node's" do
+      {:ok, _node, code} = Nodes.create("pc#{System.unique_integer([:positive])}")
+      sh = get(build_conn(), "/node/install/#{code}").resp_body
+      assert sh =~ ~s(mv "$tmp" "$bin/loom-node"\n)
+      refute sh =~ "--profile"
+    end
   end
 
   describe "presence" do
