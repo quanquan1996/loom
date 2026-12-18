@@ -14,6 +14,7 @@ defmodule LoomWeb.NodeInstallController do
   `rel/deploy.sh` (`make -C node`) and carry no credentials.
   """
   use LoomWeb, :controller
+  require Logger
 
   @targets ~w(darwin-arm64 darwin-amd64 linux-arm64 linux-amd64 windows-arm64 windows-amd64 android-arm64)
 
@@ -107,10 +108,10 @@ defmodule LoomWeb.NodeInstallController do
     end
   end
 
-  defp script(origin, name, token) do
+  defp script(origin, name, token, profile \\ profile()) do
     """
     #!/bin/sh
-    # Installs loom-node for "#{name}" on #{origin}. The token below is this
+    # Installs loom-node#{sfx(profile)} for "#{name}" on #{origin}. The token below is this
     # device's own; the link that printed it no longer works.
     set -eu
 
@@ -140,24 +141,24 @@ defmodule LoomWeb.NodeInstallController do
       bin="$HOME/.local/bin"
     fi
     mkdir -p "$bin"
-    tmp="$bin/.loom-node.$$"
+    tmp="$bin/.loom-node#{sfx(profile)}.$$"
     trap 'rm -f "$tmp"' EXIT
     echo "downloading loom-node for $os-$arch"
     curl -fsSL "$URL/node/download/$os-$arch" -o "$tmp"
     chmod 755 "$tmp"
-    mv "$tmp" "$bin/loom-node"
+    mv "$tmp" "$bin/loom-node#{sfx(profile)}"
 
     # Pipe the token on stdin so it never appears in the process table
     # (ps, /proc/<pid>/cmdline) during the install.
-    printf %s "$TOKEN" | "$bin/loom-node" install --url "$URL" --token-stdin --shell "${SHELL:-/bin/sh}"
+    printf %s "$TOKEN" | "$bin/loom-node#{sfx(profile)}" install --url "$URL" --token-stdin --shell "${SHELL:-/bin/sh}"#{flag(profile)}
     """
   end
 
   # Run by `iex` inside the user's own PowerShell, so it must not `exit`: that
   # would close their window. A script block, so `throw` stops it instead.
-  defp powershell(origin, name, token) do
+  defp powershell(origin, name, token, profile \\ profile()) do
     """
-    # Installs loom-node for "#{name}" on #{origin}. The token below is this
+    # Installs loom-node#{sfx(profile)} for "#{name}" on #{origin}. The token below is this
     # device's own; the link that printed it no longer works.
     & {
       $ErrorActionPreference = 'Stop'
@@ -173,9 +174,9 @@ defmodule LoomWeb.NodeInstallController do
         default { throw "loom-node: $cpu is not supported" }
       }
 
-      $dir = Join-Path $env:LOCALAPPDATA 'loom-node'
+      $dir = Join-Path $env:LOCALAPPDATA 'loom-node#{sfx(profile)}'
       New-Item -ItemType Directory -Force -Path $dir | Out-Null
-      $exe = Join-Path $dir 'loom-node.exe'
+      $exe = Join-Path $dir 'loom-node#{sfx(profile)}.exe'
       $tmp = Join-Path $dir ".loom-node.$PID.exe"
       Write-Host "downloading loom-node for windows-$arch"
       try {
@@ -187,9 +188,32 @@ defmodule LoomWeb.NodeInstallController do
 
       # Pipe the token on stdin so it never appears in the process table
       # (Get-Process CommandLine, Win32_Process, EDR agents) during install.
-      $TOKEN | & $exe install --url $URL --token-stdin
+      $TOKEN | & $exe install --url $URL --token-stdin#{flag(profile)}
       if ($LASTEXITCODE -ne 0) { throw "loom-node: install failed" }
     }
     """
   end
+
+  # LOOM_NODE_PROFILE (config/runtime.exs): this loom's devices run loom-node
+  # under that profile, so they can share a PC account with another loom's.
+  @doc false
+  def profile do
+    case Application.get_env(:loom, :node_profile) do
+      p when is_binary(p) and p != "" ->
+        if p =~ ~r/^[a-z0-9][a-z0-9-]{0,31}$/ do
+          p
+        else
+          Logger.warning("LOOM_NODE_PROFILE #{inspect(p)} is not a valid name; ignored")
+          nil
+        end
+
+      _ ->
+        nil
+    end
+  end
+
+  defp sfx(nil), do: ""
+  defp sfx(p), do: "-" <> p
+  defp flag(nil), do: ""
+  defp flag(p), do: " --profile " <> p
 end

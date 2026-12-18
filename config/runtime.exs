@@ -59,6 +59,12 @@ config :loom, Loom.Agent,
 # blocks, see `LoomWeb.ClientAddress`.
 config :loom, :trusted_proxies, System.get_env("LOOM_TRUSTED_PROXIES")
 
+# A second loom whose devices are also the first one's (two people, one shared
+# PC account): its install commands set up loom-node under this profile name
+# (`loom-node --profile NAME`, its own binary, config and service), so the two
+# nodes never touch each other. Lowercase letters, digits, "-". Unset: default.
+config :loom, :node_profile, System.get_env("LOOM_NODE_PROFILE")
+
 # Parses `LOOM_BIND`, defaulting to loopback. A hostname is not accepted: a
 # typo there would silently fall back to all interfaces in most parsers, which
 # is the one mistake that must not be easy to make.

@@ -111,3 +111,61 @@ func TestDialErrorHidesToken(t *testing.T) {
 		t.Fatalf("token leaked: %v", err)
 	}
 }
+
+func TestTakeProfile(t *testing.T) {
+	t.Setenv("LOOM_NODE_PROFILE", "")
+	defer func() { profile = "" }()
+	args, err := takeProfile([]string{"install", "--url", "u", "--profile", "wife", "--token-stdin"})
+	if err != nil || profile != "wife" || strings.Join(args, " ") != "install --url u --token-stdin" {
+		t.Fatalf("got %v %q %v", args, profile, err)
+	}
+	if _, err := takeProfile([]string{"daemon", "--profile=Bad/x"}); err == nil {
+		t.Fatal("bad name accepted")
+	}
+	if args, _ := takeProfile([]string{"daemon"}); profile != "" || len(args) != 1 {
+		t.Fatalf("no flag should mean default, got %q", profile)
+	}
+	t.Setenv("LOOM_NODE_PROFILE", "kid")
+	takeProfile([]string{"daemon"})
+	if profile != "kid" || launchdLabel() != "cloud.loom.node.kid" || systemdUnit() != "loom-node-kid.service" ||
+		daemonExe() != "loom-noded-kid.exe" || strings.Join(daemonArgs(), " ") != "daemon --profile kid" {
+		t.Fatalf("names: %s %s %s %v", launchdLabel(), systemdUnit(), daemonExe(), daemonArgs())
+	}
+}
+
+// Removing a profile's device leaves the default node (and its binary) alone.
+func TestProfileSelfUninstallKeepsDefault(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("would touch this machine's own loom-node service")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("INVOCATION_ID", "")
+	defer func() { profile = "" }()
+	profile = ""
+	keep := []string{configPath(), stateDir("log")}
+	profile = "wife"
+	gone := []string{configPath(), stateDir("log"), stateDir("work", "a.txt")}
+	for _, p := range append(keep, gone...) {
+		os.MkdirAll(filepath.Dir(p), 0o700)
+		os.WriteFile(p, []byte("x"), 0o600)
+	}
+	exe, _ := os.Executable()
+	_, before := os.Stat(exe) // an earlier test may have removed it already
+	if code := selfUninstall(); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	if _, err := os.Stat(exe); before == nil && err != nil {
+		t.Errorf("test binary (not named loom-node-wife) was removed: %v", err)
+	}
+	for _, p := range keep {
+		if _, err := os.Stat(p); err != nil {
+			t.Errorf("default node's %s is gone", p)
+		}
+	}
+	for _, p := range []string{configDir(), stateDir()} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Errorf("%s is still there", p)
+		}
+	}
+}

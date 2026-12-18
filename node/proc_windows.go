@@ -115,11 +115,7 @@ func daemonLog() {
 	if h, err := windows.GetStdHandle(windows.STD_ERROR_HANDLE); err == nil && h != 0 && h != windows.InvalidHandle {
 		return
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return
-	}
-	dir := filepath.Join(home, ".local", "state", "loom-node")
+	dir := stateDir()
 	os.MkdirAll(dir, 0o700)
 	path := filepath.Join(dir, "daemon.log")
 	if st, err := os.Stat(path); err == nil && st.Size() > 5<<20 {

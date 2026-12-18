@@ -706,6 +706,23 @@ agent ──zsh──> loom-node exec mac -- '…'      CLI, on this host
   `~/.local/state/loom-node/work` (`$LOOM_WORK`, agents' scratch space on a
   device) go with it, so nothing is left behind. A daemon that does not say
   `"uninstall": "1"` when it joins predates this, and is refused as before.
+- **Profiles: two looms on one OS account.** When two people share a PC
+  account and each has a loom, the second loom sets `LOOM_NODE_PROFILE=NAME`.
+  Its install scripts then fetch the binary as `loom-node-NAME` (Windows:
+  `%LOCALAPPDATA%\loom-node-NAME\loom-node-NAME.exe`) and run
+  `install --profile NAME`. Every name that node owns takes the `-NAME`
+  suffix: `~/.config/loom-node-NAME/`, `~/.local/state/loom-node-NAME/`, launchd
+  `cloud.loom.node.NAME`, `loom-node-NAME.service`, the Run value
+  `loom-node-NAME` and `loom-noded-NAME.exe`. The dirs are siblings, not
+  subdirectories, so removing either device never touches the other. Its own
+  binary means a reinstall from one loom never swaps the other's file, which on
+  macOS would drop that node's privacy grants. Processes are stopped by name
+  (default node) or by binary path (profile), never all `loom-node`s. Known
+  gap, also present for the default node: on Windows, a daemon started inside
+  a job that forbids breakaway (straight after an install run from Task
+  Scheduler or another node's command) cannot launch the detached `cmd`, so
+  removing the device leaves `loom-noded*.exe` behind. Everything else is
+  removed. After a logon the daemon starts from the Run key, outside any job.
 - **How the CLI gets in.** The CLI's routes, `/api/node/*`, share a port with
   everything Cloudflare forwards. They require the key from
   `~/.loom/node-cli.json`, a mode-600 file that loom writes at boot, so only

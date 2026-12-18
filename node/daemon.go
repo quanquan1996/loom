@@ -47,21 +47,11 @@ type config struct {
 // stateDir is where loom-node keeps what it writes as it runs: its logs, and
 // work/ ($LOOM_WORK), the agents' scratch space. Removing the device deletes it.
 func stateDir(sub ...string) string {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		home = "."
-	}
-	return filepath.Join(append([]string{home, ".local", "state", "loom-node"}, sub...)...)
+	return filepath.Join(append([]string{home(), ".local", "state", "loom-node" + suffix()}, sub...)...)
 }
 
 // One place on every system, macOS included, so it is easy to find and explain.
-func configPath() string {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		home = "."
-	}
-	return filepath.Join(home, ".config", "loom-node", "config.json")
-}
+func configPath() string { return filepath.Join(configDir(), "config.json") }
 
 func loadConfig() (*config, error) {
 	b, err := os.ReadFile(configPath())
