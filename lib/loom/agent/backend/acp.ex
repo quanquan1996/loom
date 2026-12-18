@@ -160,6 +160,8 @@ defmodule Loom.Agent.Backend.Acp do
       announced?: false,
       tools: %{},
       interrupted?: false,
+      # This turn is the agent's own `/compact`; see `reply/3` for `:prompt`.
+      compacting?: false,
       context_tokens: 0,
       context_window: nil,
       # What the agent says the session is on (`currentModelId`), for `turn_done`.
@@ -377,8 +379,18 @@ defmodule Loom.Agent.Backend.Acp do
 
   # `/compact` and the agent's other commands are prompts that begin with a slash.
   defp prompt(%{prompt: text} = handle) do
+    compacting? = String.trim(text) == "/compact"
     text = with_instructions(handle, text)
-    handle = %{handle | phase: :running, prompt: nil, announced?: false, fresh?: false}
+
+    handle = %{
+      handle
+      | phase: :running,
+        prompt: nil,
+        announced?: false,
+        fresh?: false,
+        compacting?: compacting?
+    }
+
     params = %{sessionId: handle.session_id, prompt: [%{type: "text", text: text}]}
     send_rpc(handle, "session/prompt", params, :prompt)
   end
@@ -548,6 +560,17 @@ defmodule Loom.Agent.Backend.Acp do
     {send_rpc(handle, "session/new", session_params(handle), :new), []}
   end
 
+  # A `/compact` turn reads the whole history and writes a summary, so the
+  # `used` it reports (agy 1.5: input + output, 409k + 4.8k measured 12-18) is
+  # what compacting cost, not what is left. Say it compacted, and leave the
+  # figure (nil keeps the session's) for the next turn to measure, as Codex does.
+  defp compaction(%{compacting?: true}, usage) do
+    pre = if is_map(usage), do: usage["inputTokens"]
+    {[{:event, :compacted, %{trigger: "manual", pre_tokens: pre}}], nil}
+  end
+
+  defp compaction(handle, _usage), do: {[], handle.context_tokens}
+
   defp reply(handle, :prompt, %{"result" => result}) do
     out = close_block(handle)
     handle = last_context(%{handle | phase: :idle, block: nil}, result)
@@ -556,14 +579,18 @@ defmodule Loom.Agent.Backend.Acp do
       # The cancel we asked for: the session says so itself.
       {%{handle | interrupted?: false}, []}
     else
-      {handle,
+      usage = result["usage"] || get_in(result, ["_meta", "usage"])
+      {compacted, context_tokens} = compaction(handle, usage)
+
+      {%{handle | compacting?: false},
        out ++
+         compacted ++
          [
            {:event, :turn_done,
             %{
               stop_reason: result["stopReason"],
-              usage: turn_usage(result["usage"] || get_in(result, ["_meta", "usage"])),
-              context_tokens: handle.context_tokens,
+              usage: turn_usage(usage),
+              context_tokens: context_tokens,
               context_window: handle.context_window,
               model: handle.current_model || handle.model
             }}

@@ -177,6 +177,41 @@ defmodule Loom.Agent.Backend.AgyTest do
     assert done.usage["cache_read_input_tokens"] == 6830
   end
 
+  test "/compact: compacted, and what it cost is not taken for the context left" do
+    h =
+      handle(%{
+        phase: :opening,
+        prompt: "/compact",
+        pending: %{2 => :resume},
+        next_id: 3,
+        context_tokens: 409_000
+      })
+
+    {h, _} = feed(h, [%{"jsonrpc" => "2.0", "id" => 2, "result" => %{"models" => @models}}])
+    assert h.compacting?
+    assert h.pending == %{3 => :prompt}
+
+    {h, out} =
+      feed(h, [
+        update(%{"sessionUpdate" => "usage_update", "used" => 414_575, "size" => 1_048_576}),
+        %{
+          "jsonrpc" => "2.0",
+          "id" => 3,
+          "result" => %{
+            "stopReason" => "end_turn",
+            "usage" => %{"inputTokens" => 409_769, "outputTokens" => 4806}
+          }
+        }
+      ])
+
+    refute h.compacting?
+
+    assert [{:compacted, %{pre_tokens: 409_769}}, {:turn_done, done}] =
+             Enum.reject(events(out), &match?({:status, _}, &1))
+
+    assert done.context_tokens == nil
+  end
+
   test "thinking is its own block" do
     {_h, out} =
       feed(handle(), [
