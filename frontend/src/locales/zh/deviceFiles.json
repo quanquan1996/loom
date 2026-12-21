@@ -1,0 +1,11 @@
+{
+  "failed: {status}": "失败：{status}",
+  "the connection may be weak": "网络可能不太好",
+  "Still sending the last ones": "上一批还在传",
+  "{name} is larger than 100 MB": "{name} 超过 100 MB",
+  "Sending {name}…": "正在发送 {name}…",
+  "In Downloads on {device}: {names}": "已放到 {device} 的「下载」：{names}",
+  "Copying the picture over…": "正在把图片复制过去…",
+  "Folders can't be sent; zip it first": "不能直接发文件夹，先压缩一下",
+  "Drop to put it in Downloads on {device}": "松手放到 {device} 的「下载」文件夹"
+}

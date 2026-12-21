@@ -4,6 +4,7 @@ import { getToken } from "./api"
 import { t } from "./i18n"
 import type { DesktopTarget } from "./Browser"
 import { lineKind, openDevice, within, RETRY_MS, type DeviceLink } from "./deviceLink"
+import { clipboardImage, pastedImage, useDeviceFiles } from "./deviceFiles"
 import { reportVia, type Via } from "./deviceVia"
 import { ScreenKeys } from "./ScreenKeys"
 import { popOut } from "./popOut"
@@ -117,6 +118,9 @@ export function Screen({
   const pad = useRef<HTMLDivElement>(null)
   // Where the pointer is on the picture, 0…1 each way, for the trackpad to move from.
   const pointer = useRef({ x: 0.5, y: 0.5 })
+  const files = useDeviceFiles(device)
+  const pasteImage = useRef(files.pasteImage)
+  pasteImage.current = files.pasteImage
 
   useEffect(() => {
     reportVia(device.id, state === "connected" ? via : null)
@@ -479,28 +483,48 @@ export function Screen({
     // to the browser, which fires its paste event and hands over the text
     // without a permission prompt; one that doesn't (a canvas isn't
     // editable) is asked for it instead.
+    // A picture instead goes onto the device's clipboard (deviceFiles.tsx),
+    // which takes a moment: by then the modifier may be up, so the whole
+    // chord is pressed again, with the modifier the user held.
     let pasting: number | undefined
+    let modifier = "MetaLeft"
     const paste = (clip: string) => {
       if (clip) send.current(PASTE, { text: clip })
       input({ t: "key", code: "KeyV", down: true })
       input({ t: "key", code: "KeyV", down: false })
+    }
+    const chord = () => {
+      const m = modifier
+      input({ t: "key", code: m, down: true })
+      input({ t: "key", code: "KeyV", down: true })
+      input({ t: "key", code: "KeyV", down: false })
+      input({ t: "key", code: m, down: false })
     }
     const onPaste = (e: ClipboardEvent) => {
       if (pasting === undefined) return
       clearTimeout(pasting)
       pasting = undefined
       e.preventDefault()
+      const image = pastedImage(e)
+      if (image && !e.clipboardData?.getData("text/plain")) return void pasteImage.current(image, chord)
       paste(e.clipboardData?.getData("text/plain") ?? "")
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.code === "KeyV" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
         if (e.type === "keyup" || e.repeat) return
+        modifier = e.metaKey ? "MetaLeft" : "ControlLeft"
         clearTimeout(pasting)
         pasting = window.setTimeout(() => {
           pasting = undefined
           const read = navigator.clipboard?.readText?.()
           if (!read) return paste("")
-          read.then(paste, () => paste(""))
+          read.then(
+            (text) =>
+              text
+                ? paste(text)
+                : clipboardImage().then((image) => (image ? pasteImage.current(image, chord) : paste(""))),
+            () => paste(""),
+          )
         }, 150)
         return
       }
@@ -836,8 +860,9 @@ export function Screen({
           </button>
         </form>
       )}
-      <div className={"browser-stage" + (deck ? " screen-lid" : "")}>
+      <div className={"browser-stage" + (deck ? " screen-lid" : "")} {...files.stageProps}>
         <canvas ref={canvas} tabIndex={0} className="screen-canvas" />
+        {files.layer}
         {error && (
           <div className="vnc-login">
             <div className="vnc-login-title">{state === "closed" ? t("Not connected") : t("No picture")}</div>
