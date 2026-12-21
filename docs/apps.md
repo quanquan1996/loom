@@ -69,7 +69,7 @@ of an update.
 | `loom.remind({body, title, tag})` | A reminder now: in the bell's **Reminders** tab and on your devices. An app keeps one per `tag`; a newer replaces the older. |
 | `loom.reminders.book([{key, at, body, title, tag}])` | Book reminders ahead (`at` in ms; up to 60, at most 62 days on), replacing every earlier booking. Each becomes a reminder at its time; one missed by more than two hours is dropped. |
 | `loom.reminders.booked()` | What is booked. |
-| `loom.notify({summary, key})` | The older call: a reminder too. |
+| `loom.notify({summary, key, priority?})` | A reminder too; with a `priority` (0–10) a notice in the bell instead, as an agent's: its band decides the notification, a 0–1 rings Bark, and the bell's rules (quiet nights, one urgent a day per app) hold. |
 | `loom.events(fn)` | `{type: "files", path}` when a page wrote a file, `{type: "turn", session, agent, ok}` when an agent's turn ended. Returns a function that stops it. |
 | `loom.theme` | `"dark"` or `"light"`: Loom's appearance. `loom.js` also puts it on `<html data-theme>` (and `color-scheme`) and keeps it current when it is switched in Loom, so style `:root[data-theme="light"]` rather than `prefers-color-scheme`, and load `loom.js` in the `<head>` so the page never flashes the other one. |
 
