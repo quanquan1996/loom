@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react"
-import { ArrowRightToLine, ChevronLeft, CornerDownLeft, Delete, Expand, Keyboard, Laptop, Maximize, Monitor, Minimize, RefreshCw, Send, Shrink, X } from "lucide-react"
+import { AppWindow, ArrowRightToLine, ChevronLeft, CornerDownLeft, Delete, Expand, Keyboard, Laptop, Maximize, Monitor, Minimize, RefreshCw, Send, Shrink, X } from "lucide-react"
 import { getToken } from "./api"
 import { t } from "./i18n"
 import type { DesktopTarget } from "./Browser"
 import { lineKind, openDevice, within, RETRY_MS, type DeviceLink } from "./deviceLink"
 import { reportVia, type Via } from "./deviceVia"
 import { ScreenKeys } from "./ScreenKeys"
+import { popOut } from "./popOut"
 import { p2pOn, refreshP2p, subscribeP2p } from "./p2p"
 
 // The screen's messages, both ways: one byte of type, four of length
@@ -73,12 +74,19 @@ export function Screen({
   maximized,
   onToggleMaximized,
   onClose,
+  solo = false,
+  reconnect,
 }: {
   device: DesktopTarget
   narrow: boolean
   maximized: boolean
   onToggleMaximized: () => void
   onClose: () => void
+  // In a window of its own (DeviceWindow.tsx): no pop-out, maximize or close
+  // buttons; the window has its own.
+  solo?: boolean
+  // Before connecting again: switch the device's forwarding back on.
+  reconnect?: () => Promise<void>
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [state, setState] = useState<"connecting" | "connected" | "closed">("connecting")
@@ -701,6 +709,12 @@ export function Screen({
     send.current(INPUT, { t: "key", code, down: false })
   }
 
+  // Into a window of its own; this pane closes, so the device isn't shown twice.
+  const popOutHere = () => {
+    popOut(device)
+    onClose()
+  }
+
   return (
     <div className={"browser-pane screen-pane" + (wide ? " screen-wide" : "")}>
       {(laptop || wide || coarse) && (
@@ -732,7 +746,7 @@ export function Screen({
         </span>
         <span className="pane-actions">
           {state === "closed" && (
-            <button className="pane-btn" onClick={() => setAttempt((n) => n + 1)} title={t("Connect again")}>
+            <button className="pane-btn" onClick={() => void (reconnect?.() ?? Promise.resolve()).then(() => setAttempt((n) => n + 1))} title={t("Connect again")}>
               <RefreshCw />
             </button>
           )}
@@ -769,7 +783,12 @@ export function Screen({
           >
             <Keyboard />
           </button>
-          {!narrow && !full && (
+          {!narrow && !solo && device && (
+            <button className="pane-btn" onClick={popOutHere} title={t("Open in a window of its own")}>
+              <AppWindow />
+            </button>
+          )}
+          {!narrow && !full && !solo && (
             <button
               className="pane-btn"
               onClick={onToggleMaximized}
@@ -778,7 +797,7 @@ export function Screen({
               {maximized ? <Minimize /> : <Maximize />}
             </button>
           )}
-          {!narrow && (
+          {!narrow && !solo && (
             <button className="pane-btn" onClick={onClose} title={t("Close")}>
               <X />
             </button>

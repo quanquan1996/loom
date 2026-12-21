@@ -24,6 +24,7 @@ import { EmployeePage, HireDialog, isEmployeeSession, type EmployeeTab } from ".
 import { Terminal } from "./Terminal"
 import { TerminalPick } from "./TerminalPick"
 import type { DesktopTarget } from "./Browser"
+import { serveCreds } from "./popOut"
 // noVNC is only for the browser pane, so it loads when that is first opened.
 const Browser = lazy(() => import("./Browser").then((m) => ({ default: m.Browser })))
 // A device's screen as H.264: its own code, without noVNC.
@@ -250,6 +251,8 @@ function App() {
   const [side, setSide] = useState<Side>(null)
   // The device whose screen the "desktop" side shows.
   const [desktop, setDesktop] = useState<DesktopTarget | null>(null)
+  // A device window opened from here asks for the VNC login it left with.
+  useEffect(() => serveCreds(), [])
   const terminalOpen = side === "terminal"
 
   // The right-hand column across the whole window, chat and sidebar hidden —
