@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import RFB from "@novnc/novnc"
-import { ArrowRightToLine, ChevronLeft, CornerDownLeft, Delete, Gauge, Keyboard, Maximize, Minimize, RefreshCw, Send, X, ZoomIn, ZoomOut } from "lucide-react"
+import { AppWindow, ArrowRightToLine, ChevronLeft, CornerDownLeft, Delete, Gauge, Keyboard, Maximize, Minimize, RefreshCw, Send, X, ZoomIn, ZoomOut } from "lucide-react"
+import { fetchCreds, popOut } from "./popOut"
 import { getToken } from "./api"
 import { t } from "./i18n"
 import { reportVia, type Via } from "./deviceVia"
@@ -109,12 +110,19 @@ export function Browser({
   onToggleMaximized,
   onClose,
   device,
+  solo = false,
+  reconnect,
 }: {
   narrow: boolean
   maximized: boolean
   onToggleMaximized: () => void
   onClose: () => void
   device?: DesktopTarget
+  // In a window of its own (DeviceWindow.tsx): no pop-out, maximize or close
+  // buttons; the window has its own.
+  solo?: boolean
+  // Before connecting again: switch the device's forwarding back on.
+  reconnect?: () => Promise<void>
 }) {
   const screen = useRef<HTMLDivElement>(null)
   const rfb = useRef<RFB | null>(null)
@@ -145,6 +153,13 @@ export function Browser({
   // What the user logged in with, for this pane only: moving to a direct
   // channel, or back after a drop, logs in again without asking.
   const creds = useRef<{ username: string; password: string } | null>(null)
+  // In a window of its own: the login the pane it came from had, asked of
+  // the window that opened it before the device's VNC is answered.
+  const handed = useRef<Promise<void> | null>(null)
+  if (solo && device && !handed.current)
+    handed.current = fetchCreds(device.id).then((c) => {
+      if (c && !creds.current) creds.current = c
+    })
 
   useEffect(() => {
     const el = screen.current
@@ -262,10 +277,13 @@ export function Browser({
         else setState("closed")
       })
       c.addEventListener("credentialsrequired", (e) => {
-        if (rfb.current !== c) return
-        // Moving to a direct channel, or back after a drop: log in as before.
-        if (creds.current) return c.sendCredentials(creds.current)
-        setAsked((e as CustomEvent<{ types: string[] }>).detail.types)
+        const types = (e as CustomEvent<{ types: string[] }>).detail.types
+        void (handed.current ?? Promise.resolve()).then(() => {
+          if (rfb.current !== c) return
+          // Moving to a direct channel, or back after a drop: log in as before.
+          if (creds.current) return c.sendCredentials(creds.current)
+          setAsked(types)
+        })
       })
       c.addEventListener("securityfailure", (e) => {
         if (rfb.current !== c) return
@@ -410,6 +428,13 @@ export function Browser({
     }
   }
   const key = (keysym: number) => rfb.current?.sendKey(keysym, null)
+  // Into a window of its own, with this pane's login; this pane closes, so
+  // the device isn't shown twice.
+  const popOutHere = () => {
+    if (!device) return
+    popOut(device, creds.current)
+    onClose()
+  }
 
   return (
     <div className="browser-pane">
@@ -441,7 +466,7 @@ export function Browser({
         </span>
         <span className="pane-actions">
           {state === "closed" && (
-            <button className="pane-btn" onClick={() => setAttempt((n) => n + 1)} title={t("Connect again")}>
+            <button className="pane-btn" onClick={() => void (reconnect?.() ?? Promise.resolve()).then(() => setAttempt((n) => n + 1))} title={t("Connect again")}>
               <RefreshCw />
             </button>
           )}
@@ -471,7 +496,12 @@ export function Browser({
           >
             {fit ? <ZoomIn /> : <ZoomOut />}
           </button>
-          {!narrow && (
+          {!narrow && !solo && device && (
+            <button className="pane-btn" onClick={popOutHere} title={t("Open in a window of its own")}>
+              <AppWindow />
+            </button>
+          )}
+          {!narrow && !solo && (
             <button
               className="pane-btn"
               onClick={onToggleMaximized}
@@ -480,7 +510,7 @@ export function Browser({
               {maximized ? <Minimize /> : <Maximize />}
             </button>
           )}
-          {!narrow && (
+          {!narrow && !solo && (
             <button className="pane-btn" onClick={onClose} title={t("Close")}>
               <X />
             </button>
