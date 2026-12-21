@@ -75,6 +75,23 @@ of an update.
 The same over HTTP, under `/api/apps/<id>/`, with Loom's bearer token: see
 `LoomWeb.AppController`.
 
+### App keys: a device that feeds an app
+
+A phone pushing its texts into an app, a sensor writing readings: give it a
+key of its own rather than Loom's token.
+
+    loom-app token phone oneplus     # prints lat_…, once
+    loom-app tokens
+    loom-app revoke-token phone oneplus
+
+The key acts for that one app: its files (read, list, write, delete), its
+reminders (`notify`, `reminders`) and `me`. `ask`, sessions and jobs, other
+apps and the rest of Loom answer 403. Only the key's hash is kept
+(`~/.loom/app-tokens.json`).
+
+    curl -H "Authorization: Bearer lat_…" -X PUT -d @calls.json \
+         https://loom.example/api/apps/phone/files/calls/2026-12-21.json
+
 ## Reminders
 
 What an app tells you goes to the bell's **Reminders** tab, between

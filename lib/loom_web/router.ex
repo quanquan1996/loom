@@ -283,6 +283,9 @@ defmodule LoomWeb.Router do
     get "/list", AppCtlController, :list
     post "/put", AppCtlController, :put
     post "/delete", AppCtlController, :delete
+    get "/tokens", AppCtlController, :tokens
+    post "/token", AppCtlController, :token
+    post "/token/revoke", AppCtlController, :revoke_token
   end
 
   scope "/", LoomWeb do
