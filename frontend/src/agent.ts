@@ -402,7 +402,9 @@ export type TimelineItem =
   // What a turn left in the output directory, offered for download. `more`
   // counts files past the server's cap.
   | { key: string; kind: "outputs"; files: OutputFile[]; more: number }
-  | { key: string; kind: "notice"; text: string }
+  // `aside`: about the session, not part of the conversation (where it was
+  // filed), so it does not end the replies offered before it.
+  | { key: string; kind: "notice"; text: string; aside?: boolean }
   | { key: string; kind: "retry"; text: string }
   // The answer to `/cron`: every scheduled job, as of when it was typed.
   | { key: string; kind: "cron"; jobs: CronJob[] }
@@ -526,7 +528,7 @@ export function buildTimeline(t: Transcript): TimelineItem[] {
           : p.auto
             ? tr("Loom filed this session under {name}", { name })
             : tr("Moved to {name}", { name })
-        items.push({ key, kind: "notice", text })
+        items.push({ key, kind: "notice", text, aside: true })
         break
       }
 
@@ -738,6 +740,7 @@ export function currentReplies(items: TimelineItem[]): Offered | null {
   for (let i = items.length - 1; i >= 0; i--) {
     const item = items[i]
     if (item.kind === "turn" || item.kind === "outputs") continue
+    if (item.kind === "notice" && item.aside) continue
     return item.kind === "assistant" && !item.streaming && (item.replies || item.questions)
       ? { key: item.key, replies: item.replies, questions: item.questions }
       : null
