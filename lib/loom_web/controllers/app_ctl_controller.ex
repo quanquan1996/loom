@@ -40,6 +40,29 @@ defmodule LoomWeb.AppCtlController do
     end
   end
 
+  # App keys (`Loom.Apps.Tokens`): a device's bearer token for one app.
+  def tokens(conn, _params), do: json(conn, %{tokens: Loom.Apps.Tokens.list()})
+
+  def token(conn, %{"id" => id, "name" => name}) do
+    case Loom.Apps.Tokens.create(id, name) do
+      {:ok, token} -> json(conn, %{token: token})
+      {:error, reason} -> conn |> put_status(:unprocessable_entity) |> json(%{error: reason})
+    end
+  end
+
+  def token(conn, _params),
+    do: conn |> put_status(:unprocessable_entity) |> json(%{error: "id and name are needed"})
+
+  def revoke_token(conn, %{"id" => id, "name" => name}) do
+    case Loom.Apps.Tokens.revoke(id, name) do
+      :ok -> json(conn, %{ok: true})
+      _ -> conn |> put_status(:not_found) |> json(%{error: "no such key"})
+    end
+  end
+
+  def revoke_token(conn, _params),
+    do: conn |> put_status(:unprocessable_entity) |> json(%{error: "id and name are needed"})
+
   defp project(%{"project" => id}) when is_binary(id), do: {:ok, id}
 
   defp project(%{"new_project" => name}) when is_binary(name) do

@@ -6,6 +6,11 @@
                         again with another DIR, to move an installed one
   loom-app list         what is installed, with each one's page and directory
   loom-app remove ID    forget it; its directory, data and sessions stay
+  loom-app token ID NAME
+                        a key that acts for app ID only (its files and
+                        reminders), for a device that feeds it; shown once
+  loom-app tokens       every key: app, name, when made
+  loom-app revoke-token ID NAME
 
 An app is updated by changing its directory (git pull): Loom reads it anew
 each time. The address and key are in LOOM_CLI (default ~/.loom/node-cli.json),
@@ -65,6 +70,13 @@ def main():
     sub.add_parser("list", help="what is installed")
     rm = sub.add_parser("remove", help="forget an app")
     rm.add_argument("id")
+    tk = sub.add_parser("token", help="a key for one app (its files and reminders only)")
+    tk.add_argument("id")
+    tk.add_argument("name")
+    sub.add_parser("tokens", help="every app key")
+    rv = sub.add_parser("revoke-token", help="end an app key")
+    rv.add_argument("id")
+    rv.add_argument("name")
     a = p.parse_args()
 
     if a.cmd == "add":
@@ -77,6 +89,14 @@ def main():
     elif a.cmd == "list":
         for app in call("GET", "list")["apps"]:
             show(app)
+    elif a.cmd == "token":
+        print(call("POST", "token", {"id": a.id, "name": a.name})["token"])
+    elif a.cmd == "tokens":
+        for t in call("GET", "tokens")["tokens"]:
+            print(f"{t['app']}  {t['name']}  {t['created_at']}")
+    elif a.cmd == "revoke-token":
+        call("POST", "token/revoke", {"id": a.id, "name": a.name})
+        print(f"revoked {a.id} {a.name}")
     else:
         call("POST", "delete", {"id": a.id})
         print(f"removed {a.id}")

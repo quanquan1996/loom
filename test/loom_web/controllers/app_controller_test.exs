@@ -521,4 +521,62 @@ defmodule LoomWeb.AppControllerTest do
       assert build_conn() |> get("/api/appctl/list") |> response(403)
     end
   end
+
+  describe "app keys" do
+    setup do
+      on_exit(fn ->
+        for t <- Loom.Apps.Tokens.list(), do: Loom.Apps.Tokens.revoke(t["app"], t["name"])
+      end)
+
+      {:ok, key} = Loom.Apps.Tokens.create("vocab", "phone")
+
+      keyed =
+        build_conn()
+        |> put_req_header("authorization", "Bearer " <> key)
+        |> put_req_header("content-type", "application/json")
+
+      {:ok, key: key, keyed: keyed}
+    end
+
+    test "read and write their app's files and remind", %{keyed: keyed, project: project} do
+      assert keyed |> put("/api/apps/vocab/files/sms.json", %{n: 1}) |> json_response(200)
+
+      assert Jason.decode!(File.read!(Path.join(Projects.workspace(project), "data/sms.json"))) ==
+               %{"n" => 1}
+
+      assert keyed |> get("/api/apps/vocab/files/sms.json") |> json_response(200) == %{"n" => 1}
+      assert keyed |> get("/api/apps/vocab/files") |> json_response(200)
+      assert keyed |> get("/api/apps/vocab/me") |> json_response(200)
+      assert keyed |> post("/api/apps/vocab/reminders", %{body: "hi"}) |> json_response(200)
+    end
+
+    test "can't spend money, reach another app or the rest of Loom", %{keyed: keyed} do
+      assert keyed
+             |> post("/api/apps/vocab/ask", %{agent: "plain", prompt: "x"})
+             |> json_response(403)
+
+      assert keyed |> post("/api/apps/vocab/sessions", %{agent: "plain"}) |> json_response(403)
+      assert keyed |> post("/api/apps/vocab/jobs/daily/run") |> json_response(403)
+      assert keyed |> get("/api/apps/other/files") |> json_response(403)
+      assert keyed |> get("/api/apps") |> json_response(403)
+      assert keyed |> get("/api/agents") |> json_response(403)
+    end
+
+    test "stop working when revoked, and a made-up one never does", %{keyed: keyed} do
+      assert :ok = Loom.Apps.Tokens.revoke("vocab", "phone")
+      assert keyed |> get("/api/apps/vocab/me") |> json_response(401)
+
+      assert build_conn()
+             |> put_req_header("authorization", "Bearer lat_nothing")
+             |> get("/api/apps/vocab/me")
+             |> json_response(401)
+    end
+
+    test "are only kept hashed, and only for an installed app", %{key: key} do
+      refute File.read!(Path.join(Loom.Agent.Store.home(), "app-tokens.json")) =~ key
+      assert [%{"app" => "vocab", "name" => "phone"} = t] = Loom.Apps.Tokens.list()
+      refute Map.has_key?(t, "hash")
+      assert {:error, _} = Loom.Apps.Tokens.create("nope", "phone")
+    end
+  end
 end
