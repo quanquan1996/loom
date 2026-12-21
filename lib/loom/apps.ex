@@ -584,7 +584,17 @@ defmodule Loom.Apps do
 
   @doc "Post to the user's bell in the app's name; `key` updates an open one."
   # The older call: an app's notice is a reminder like any other of the app's.
-  def notify(app, attrs, server \\ @name) do
+  def notify(app, attrs, server \\ @name)
+
+  # With a priority it is a notice in the bell (`Loom.Notices`), as an agent's would
+  # be: its band decides the notification, and a 0–1 rings Bark — the bell's own
+  # rules (quiet nights, one urgent a day per source) hold for apps too.
+  def notify(app, %{"priority" => p} = attrs, _server) when is_integer(p) do
+    source = %{kind: "app", id: "app:" <> app.id, name: view(app).name}
+    Loom.Notices.post(source, Map.take(attrs, ["summary", "priority", "key", "detail"]))
+  end
+
+  def notify(app, attrs, server) do
     remind(app, %{"body" => attrs["summary"], "tag" => attrs["key"] || "notice"}, server)
   end
 

@@ -562,6 +562,18 @@ defmodule LoomWeb.AppControllerTest do
       assert keyed |> get("/api/agents") |> json_response(403)
     end
 
+    test "post a bell notice when they give a priority", %{keyed: keyed} do
+      assert %{"id" => id} =
+               keyed
+               |> post("/api/apps/vocab/notify", %{summary: "来电 老婆", priority: 1, key: "call-1"})
+               |> json_response(200)
+
+      assert %{"priority" => 1, "source" => %{"id" => "app:vocab", "name" => "Vocab"}} =
+               Enum.find(Loom.Notices.list(), &(&1["id"] == id))
+
+      on_exit(fn -> Loom.Notices.withdraw("app:vocab", "call-1") end)
+    end
+
     test "stop working when revoked, and a made-up one never does", %{keyed: keyed} do
       assert :ok = Loom.Apps.Tokens.revoke("vocab", "phone")
       assert keyed |> get("/api/apps/vocab/me") |> json_response(401)
