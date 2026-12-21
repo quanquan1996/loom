@@ -104,7 +104,12 @@ sudo systemctl daemon-reload
 
 An agent inside Loom is part of the service's process tree. A Claude Code or
 Kiro agent survives the node's restart and is taken back by the next node, but
-a Codex one does not. Use `rel/deploy.sh` instead of restarting by hand:
+a Codex one does not. Use `rel/ship.sh` instead of restarting by hand. It
+builds the committed revision in a worktree with `rel/deploy.sh --build`,
+records it as `refs/deploy/live`, and refuses a revision that doesn't contain
+what is live. `rel/deploy.sh` alone refuses to restart, because a deploy that
+skips the ref is undone by the next ship (set `LOOM_DEPLOY_UNTRACKED=1` only if
+git itself is unusable):
 
 1. It builds into `_build/prod/rel/loom.next` and leaves the running release
    alone.

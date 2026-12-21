@@ -3,13 +3,22 @@
 # restart into it once every agent session is idle (Loom.Restarter). systemd
 # brings it back up and promote-next.sh swaps loom.next into place on the way.
 #
-#   rel/deploy.sh             build, then request the restart
+#   rel/deploy.sh             refused: deploy with rel/ship.sh (records refs/deploy/live)
 #   rel/deploy.sh --build     build only
 #
 # Safe to run from inside loom: the build never touches the running release,
 # and the restart waits for the turn that ran this script to finish.
 set -eu
 cd "$(dirname "$0")/.."
+
+# Restarting into a hand-built release skips refs/deploy/live, so the next
+# rel/ship.sh builds from the old live and silently undoes this deploy (an
+# async-classify fix was lost that way, 2026-12-13). Deploy with rel/ship.sh;
+# LOOM_DEPLOY_UNTRACKED=1 is for when git itself is broken.
+if [ "${1:-}" != "--build" ] && [ -z "${LOOM_DEPLOY_UNTRACKED:-}" ]; then
+  echo "deploy: use rel/ship.sh — a restart from here is not recorded in refs/deploy/live" >&2
+  exit 2
+fi
 
 export MIX_ENV=prod
 # Inherited from loom's own .env when run from a loom shell; would make the

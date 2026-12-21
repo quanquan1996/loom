@@ -26,7 +26,7 @@ If the docs don't settle it, read the code: `lib/` (Elixir server),
 
 Don't restart Loom unasked. Restart it with
 `_build/prod/rel/loom/bin/loom rpc 'Loom.Restarter.request()'`, which is how
-`rel/deploy.sh` does it — never `systemctl restart`. Claude Code and Kiro turns,
+`rel/ship.sh` does it — never `systemctl restart`. Claude Code and Kiro turns,
 this one included, keep running through the restart and are taken back by the
 new node (docs/architecture.md §2.3), so the request waits only for Codex turns.
 To check something after the restart, add a temporary `Loom.Cron` job aimed at
