@@ -2111,3 +2111,8 @@
     background: var(--bg);
   }
 }
+/* A device's screen taking files (deviceFiles.tsx): the drop target over the
+   picture, and a line saying how the sending goes. */
+.device-drop { position: absolute; inset: 8px; z-index: 5; display: flex; align-items: center; justify-content: center; border: 2px dashed rgba(255, 255, 255, 0.7); border-radius: 12px; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 15px; pointer-events: none; text-align: center; padding: 16px; }
+.device-note { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 6; max-width: calc(100% - 24px); padding: 6px 12px; border-radius: 999px; background: rgba(0, 0, 0, 0.75); color: #fff; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.device-note.error { background: rgba(160, 30, 30, 0.85); white-space: normal; border-radius: 12px; }

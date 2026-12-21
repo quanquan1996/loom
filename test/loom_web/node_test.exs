@@ -409,4 +409,87 @@ defmodule LoomWeb.NodeTest do
                409
     end
   end
+
+  describe "files onto a device's screen" do
+    defp browser(conn \\ build_conn()) do
+      conn
+      |> put_req_header("authorization", "Bearer " <> Loom.Auth.mint_token())
+      |> put_req_header("content-type", "application/octet-stream")
+    end
+
+    defp answer_exec(socket, stdout) do
+      assert_push "exec", %{"id" => id, "cmd" => cmd}
+      push(socket, "out", %{"id" => id, "stream" => "stdout", "data" => Base.encode64(stdout)})
+      push(socket, "exit", %{"id" => id, "code" => 0})
+      cmd
+    end
+
+    test "a dropped file comes in parts, then goes to a free name in Downloads" do
+      {node, socket} = online()
+      up = "0123456789abcdef0123456789abcdef"
+      q = "upload=#{up}&size=6&name=" <> URI.encode_www_form("a/b:c's.txt")
+
+      conn = browser() |> put("/api/devices/#{node.id}/files?#{q}&offset=0", "abc")
+      assert json_response(conn, 200) == %{"received" => 3}
+
+      # A part from the wrong place is told where the file ends.
+      conn = browser() |> put("/api/devices/#{node.id}/files?#{q}&offset=1", "zz")
+      assert json_response(conn, 409) == %{"received" => 3}
+
+      task =
+        Task.async(fn ->
+          browser() |> put("/api/devices/#{node.id}/files?#{q}&offset=3", "def")
+        end)
+
+      cmd = answer_exec(socket, "/Users/x/Downloads/b_c's (1).txt")
+      # The name reaches the command base64-encoded, cleaned of what Windows refuses.
+      assert cmd =~ Base.encode64("b_c's")
+      assert cmd =~ Base.encode64(".txt")
+
+      assert_push "write", %{
+        "id" => wid,
+        "path" => "/Users/x/Downloads/b_c's (1).txt",
+        "data" => data,
+        "final" => true
+      }
+
+      assert Base.decode64!(data) == "abcdef"
+      push(socket, "written", %{"id" => wid, "size" => 6})
+
+      assert %{"name" => "b_c's (1).txt"} = Task.await(task) |> json_response(200)
+    end
+
+    test "a pasted picture is written, then put on the clipboard" do
+      {node, socket} = online()
+      task = Task.async(fn -> browser() |> put("/api/devices/#{node.id}/clipboard", "PNG") end)
+
+      assert_push "write", %{
+        "id" => wid,
+        "path" => "~/.local/state/loom-node/clipboard.png",
+        "final" => true
+      }
+
+      push(socket, "written", %{"id" => wid, "size" => 3})
+      assert answer_exec(socket, "") =~ "osascript"
+
+      assert %{"ok" => true} = Task.await(task) |> json_response(200)
+    end
+
+    test "a device's failure reaches the browser" do
+      {node, socket} = online()
+      task = Task.async(fn -> browser() |> put("/api/devices/#{node.id}/clipboard", "PNG") end)
+      assert_push "write", %{"id" => wid}
+      push(socket, "error", %{"id" => wid, "message" => "disk full"})
+      assert %{"error" => "disk full"} = Task.await(task) |> json_response(502)
+    end
+
+    test "names stay names" do
+      assert Loom.DeviceFiles.clean("../../etc/passwd") == "passwd"
+      assert Loom.DeviceFiles.clean("C:\\x\\y<z>.png") == "y_z_.png"
+      assert Loom.DeviceFiles.clean("  ...  ") == "file"
+      long = String.duplicate("图", 100) <> ".jpeg"
+      cut = Loom.DeviceFiles.clean(long)
+      assert byte_size(cut) <= 200 and String.ends_with?(cut, ".jpeg") and String.valid?(cut)
+    end
+  end
 end

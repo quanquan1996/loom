@@ -7,6 +7,7 @@ import { t } from "./i18n"
 import { reportVia, type Via } from "./deviceVia"
 import { p2pOn, refreshP2p, subscribeP2p } from "./p2p"
 import { openDevice, within, RETRY_MS, type DeviceLink } from "./deviceLink"
+import { clipboardImage, pastedImage, useDeviceFiles } from "./deviceFiles"
 
 /**
  * A plain arrow for screens that send no pointer of their own: a Mac's Screen
@@ -126,6 +127,9 @@ export function Browser({
 }) {
   const screen = useRef<HTMLDivElement>(null)
   const rfb = useRef<RFB | null>(null)
+  const files = useDeviceFiles(device ?? { id: "", name: "" })
+  const pasteImage = useRef(files.pasteImage)
+  pasteImage.current = files.pasteImage
   const [state, setState] = useState<"connecting" | "connected" | "closed">("connecting")
   const [attempt, setAttempt] = useState(0)
   // Fit the whole screen in the pane, or show it at 1:1 and pan by dragging.
@@ -190,10 +194,24 @@ export function Browser({
     // from noVNC, which would cancel it, so the browser fires its paste event
     // and hands over the text without a permission prompt; a browser that
     // doesn't (a canvas isn't editable) is asked for it instead.
+    //
+    // A picture, on a device's screen, goes onto its clipboard instead
+    // (deviceFiles.tsx); that takes a moment, so the chord is pressed again
+    // afterwards with the modifier the user held.
     let pasting: number | undefined
+    let meta = true
+    const chord = (c: RFB) => () => {
+      if (rfb.current !== c) return
+      const [sym, code] = meta ? [0xffeb, "MetaLeft"] : [0xffe3, "ControlLeft"]
+      c.sendKey(sym, code, true)
+      c.sendKey(0x76, "KeyV", true)
+      c.sendKey(0x76, "KeyV", false)
+      c.sendKey(sym, code, false)
+    }
     const pasteKey = (e: KeyboardEvent) => {
       if (e.code !== "KeyV" || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || !rfb.current) return
       e.stopPropagation()
+      meta = e.metaKey
       clearTimeout(pasting)
       pasting = window.setTimeout(() => {
         pasting = undefined
@@ -202,7 +220,11 @@ export function Browser({
         const read = navigator.clipboard?.readText?.()
         if (!read) return pasteInto(c, "")
         read.then(
-          (t) => rfb.current === c && pasteInto(c, t),
+          (t) => {
+            if (rfb.current !== c) return
+            if (t || !device) return pasteInto(c, t)
+            clipboardImage().then((image) => (image ? pasteImage.current(image, chord(c)) : pasteInto(c, "")))
+          },
           () => rfb.current === c && pasteInto(c, ""),
         )
       }, 150)
@@ -213,7 +235,11 @@ export function Browser({
       pasting = undefined
       e.preventDefault()
       const c = rfb.current
-      if (c) pasteInto(c, e.clipboardData?.getData("text/plain") ?? "")
+      if (!c) return
+      const text = e.clipboardData?.getData("text/plain") ?? ""
+      const image = device && !text ? pastedImage(e) : null
+      if (image) return void pasteImage.current(image, chord(c))
+      pasteInto(c, text)
     }
     el.addEventListener("keydown", pasteKey, true)
     document.addEventListener("paste", onPaste, true)
@@ -549,8 +575,9 @@ export function Browser({
           </button>
         </form>
       )}
-      <div className="browser-stage">
+      <div className="browser-stage" {...(device ? files.stageProps : {})}>
         <div className="browser-screen" ref={screen} />
+        {device && files.layer}
         {asked && state !== "closed" && (
           <form
             className="vnc-login"
