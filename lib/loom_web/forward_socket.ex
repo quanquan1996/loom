@@ -32,6 +32,10 @@ defmodule LoomWeb.ForwardSocket do
 
   The socket stays open alongside the data channel: closing it, or the switch
   going off, cancels the forward on the device either way.
+
+  Loom pings the browser every 30 s. Cloudflare, in front of loom, drops a
+  WebSocket after about two minutes with nothing coming down it; with the
+  screen gone direct, or a still screen relayed, nothing else would.
   """
   @behaviour WebSock
 
@@ -41,6 +45,9 @@ defmodule LoomWeb.ForwardSocket do
   @open_timeout :timer.seconds(10)
   # How often the user's input restarts the idle clock, at most.
   @touch_every :timer.seconds(60)
+  # Under Cloudflare's idle limit (measured 2026-12-21: ~120 s, with traffic
+  # only going up), as Phoenix's own 30 s heartbeat keeps its sockets alive.
+  @keepalive :timer.seconds(30)
 
   @impl true
   def init(%{node_id: node_id, node_name: name, port: port, channel: channel, ip: ip} = args) do
@@ -50,6 +57,7 @@ defmodule LoomWeb.ForwardSocket do
     rtc = Map.get(args, :rtc, false)
     p2p = Map.get(args, :p2p, true)
     Logger.info("Forward #{id}: #{ip} → #{name}:#{port}#{if rtc, do: " (peer to peer)"}")
+    Process.send_after(self(), :keepalive, @keepalive)
 
     s = %{
       id: id,
@@ -146,6 +154,11 @@ defmodule LoomWeb.ForwardSocket do
 
   def handle_info({:DOWN, _ref, :process, channel, _}, %{channel: channel} = s),
     do: close(s, 1011, "#{s.name} disconnected")
+
+  def handle_info(:keepalive, s) do
+    Process.send_after(self(), :keepalive, @keepalive)
+    {:push, {:ping, ""}, s}
+  end
 
   def handle_info(_, s), do: {:ok, s}
 
