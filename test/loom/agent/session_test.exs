@@ -108,33 +108,6 @@ defmodule Loom.Agent.SessionTest do
       assert Agent.info(id).status == :starting
     end
 
-    test "/compact goes out bare; where the user is waits for the next message" do
-      id = new_session()
-      where = "[Note from Loom: on the phone]"
-
-      assert {:ok, :started} = Agent.submit(id, "/compact", where: where)
-      assert BackendStub.await_turn() == "/compact"
-      finish_turn(id)
-
-      Agent.submit(id, "hello", where: where)
-      assert BackendStub.await_turn() == where <> "\n\nhello"
-      finish_turn(id)
-
-      Agent.submit(id, "again", where: where)
-      assert BackendStub.await_turn() == "again"
-    end
-
-    test "/compact goes out bare; a pending notice waits for the next message" do
-      id = new_session(notice: "[Note from Loom: moved]")
-
-      Agent.submit(id, "/compact")
-      assert BackendStub.await_turn() == "/compact"
-      finish_turn(id)
-
-      Agent.submit(id, "hello")
-      assert BackendStub.await_turn() == "[Note from Loom: moved]\n\n---\n\nhello"
-    end
-
     test "a session marked done is not done once the user writes in it again" do
       id = new_session()
       assert :ok = Agent.done(id, true)
@@ -674,29 +647,59 @@ defmodule Loom.Agent.SessionTest do
     end
   end
 
-  describe "/reload" do
-    # Loom's own command: every backend lets its process go so changed config
-    # (settings, MCP servers, skills) is read on the next turn.
+  describe "compacting from the menu" do
+    test "is a turn of its own, bare; a pending notice waits for the next message" do
+      id = new_session()
+      Agent.submit(id, "hi")
+      BackendStub.await_turn()
+      finish_turn(id)
+      :ok = Agent.tell(id, "[Note from Loom: moved]")
+
+      assert :ok = Agent.command(id, :compact)
+      assert BackendStub.await_turn() == "/compact"
+      assert Agent.info(id).status == :starting
+      finish_turn(id)
+
+      Agent.submit(id, "hello", where: "[Note from Loom: on the phone]")
+      sent = BackendStub.await_turn()
+      assert sent =~ "moved"
+      assert sent =~ "on the phone"
+      assert String.ends_with?(sent, "hello")
+    end
+
+    test "is refused with nothing said, during a turn, and with a message parked" do
+      id = new_session()
+      assert {:error, :nothing_to_compact} = Agent.command(id, :compact)
+
+      Agent.submit(id, "long job")
+      BackendStub.await_turn()
+      assert {:error, :busy} = Agent.command(id, :compact)
+      BackendStub.refute_turn()
+      BackendStub.refute_steer()
+    end
+  end
+
+  describe "reloading from the menu" do
+    # Every backend lets its process go so changed config (settings, MCP
+    # servers, skills) is read on the next turn.
 
     test "is answered by loom and never reaches the backend" do
       id = new_session()
 
-      assert {:ok, :reloaded} = Agent.submit(id, " /reload ")
+      assert :ok = Agent.command(id, :reload)
       BackendStub.refute_turn()
       assert_receive :stub_released, 500
 
       {:ok, snapshot} = Agent.attach(id, 0)
-      kinds = Enum.map(snapshot.events, & &1.kind)
-      # The bubble is confirmed like any message's, then loom says what it did.
-      assert [:user, :reload_requested] = kinds
+      assert [:reload_requested] = Enum.map(snapshot.events, & &1.kind)
       assert Agent.info(id).status == :idle
     end
 
-    test "reaches every session, not just the one it was typed in" do
+    test "reaches every session, not just the one it was asked in" do
       a = new_session()
       _b = new_session()
 
-      Agent.submit(a, "/reload")
+      Agent.command(a, :reload)
       assert_receive :stub_released, 500
       assert_receive :stub_released, 500
     end
@@ -707,7 +710,7 @@ defmodule Loom.Agent.SessionTest do
       BackendStub.await_turn()
 
       other = new_session()
-      Agent.submit(other, "/reload")
+      Agent.command(other, :reload)
       # `other` is idle and goes now; `busy` must not have its process killed.
       assert_receive :stub_released, 500
       refute_receive :stub_released, 200
@@ -716,12 +719,12 @@ defmodule Loom.Agent.SessionTest do
       finish_turn(busy)
       assert_receive :stub_released, 500
     end
+  end
 
-    test "only the whole message counts" do
-      id = new_session()
-      assert {:ok, :started} = Agent.submit(id, "please /reload when you can")
-      assert BackendStub.await_turn() == "please /reload when you can"
-    end
+  test "typed, a command is a message like any other" do
+    id = new_session()
+    assert {:ok, :started} = Agent.submit(id, "/reload")
+    assert BackendStub.await_turn() == "/reload"
   end
 
   test "a message makes the session active and is announced at once" do
@@ -730,23 +733,20 @@ defmodule Loom.Agent.SessionTest do
     created = Agent.info(id).last_active_at
     Process.sleep(5)
 
-    Agent.submit(id, "/cron")
+    Agent.submit(id, "hi")
     assert_receive {:agent_summary, %{id: ^id, last_active_at: active}}, 500
     assert active > created
   end
 
-  describe "/cron" do
-    test "lists the scheduled jobs and never reaches the backend" do
-      id = new_session()
+  test "the menu lists the scheduled jobs without reaching the backend" do
+    id = new_session()
 
-      assert {:ok, :listed} = Agent.submit(id, "/cron")
-      BackendStub.refute_turn()
+    assert :ok = Agent.command(id, :cron)
+    BackendStub.refute_turn()
 
-      {:ok, snapshot} = Agent.attach(id, 0)
-      assert [:user, :cron_jobs] = Enum.map(snapshot.events, & &1.kind)
-      assert %{jobs: jobs} = List.last(snapshot.events).payload
-      assert is_list(jobs)
-    end
+    {:ok, snapshot} = Agent.attach(id, 0)
+    assert [%{kind: :cron_jobs, payload: %{jobs: jobs}}] = snapshot.events
+    assert is_list(jobs)
   end
 
   describe "usage" do

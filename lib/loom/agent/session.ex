@@ -41,9 +41,10 @@ defmodule Loom.Agent.Session do
   conversation is unaffected — it lives in the backend's own store — the next
   turn just pays the cold start again. For Codex this is a no-op.
 
-  `/reload` (`Loom.Agent.reload_backends/0`) lets every session's backend go at
-  once instead of on the timer, so changed config is read on the next turn. A
-  session that is mid-turn sets `reload_after_turn` and lets go when it ends.
+  "Reload agent config" (`Loom.Agent.reload_backends/0`) lets every session's
+  backend go at once instead of on the timer, so changed config is read on the
+  next turn. A session that is mid-turn sets `reload_after_turn` and lets go
+  when it ends.
 
   To continue, the user types. That submission merges with whatever was parked,
   so there is no resume button, no "continue or discard" prompt, and no second
@@ -152,6 +153,17 @@ defmodule Loom.Agent.Session do
   Queued messages are kept, not sent. See the moduledoc.
   """
   def interrupt(id), do: GenServer.call(via(id), :interrupt)
+
+  @doc """
+  Something the chat's menu does that is not a message: `:compact` has the
+  backend summarize its context, `:reload` has every backend read its config
+  again, `:cron` lists the scheduled jobs in the transcript.
+
+  Compacting is a turn of its own, so it is refused (`:busy`) while one runs
+  or a message is parked, and with nothing said yet (`:nothing_to_compact`).
+  """
+  def command(id, name) when name in [:compact, :reload, :cron],
+    do: GenServer.call(via(id), {:command, name})
 
   @doc """
   Discard one queued message by its position, oldest first.
@@ -722,7 +734,7 @@ defmodule Loom.Agent.Session do
       turns: 0,
       # Timer that releases the warm backend process once nothing is happening.
       release_timer: nil,
-      # `/reload` arrived mid-turn: let the backend go as soon as the turn ends.
+      # A reload arrived mid-turn: let the backend go as soon as the turn ends.
       reload_after_turn: false,
       # The output directory as of the last turn's end. See `Loom.Agent.Output`.
       outputs: %{}
@@ -745,6 +757,42 @@ defmodule Loom.Agent.Session do
       {:reply, {:ok, :duplicate}, state}
     else
       take(text, opts, state)
+    end
+  end
+
+  def handle_call({:command, :reload}, _from, state) do
+    Loom.Agent.reload_backends()
+    {:reply, :ok, emit(state, :reload_requested, %{})}
+  end
+
+  # Jobs are made by an agent over `bin/loom rpc`; see `Loom.Cron`.
+  def handle_call({:command, :cron}, _from, state) do
+    jobs =
+      try do
+        Loom.Cron.list()
+      catch
+        :exit, _ -> []
+      end
+
+    {:reply, :ok, emit(state, :cron_jobs, %{jobs: jobs})}
+  end
+
+  def handle_call({:command, :compact}, _from, state) do
+    cond do
+      state.call != nil ->
+        {:reply, {:error, :in_a_call}, state}
+
+      state.status not in [:idle, :interrupted] or state.queue != [] ->
+        {:reply, {:error, :busy}, state}
+
+      state.turns == 0 ->
+        {:reply, {:error, :nothing_to_compact}, state}
+
+      # What every backend takes for a compaction, as the whole of a prompt.
+      # Nothing of Loom's goes ahead of it: a pending notice waits for the
+      # next message.
+      true ->
+        {:reply, :ok, start_turn(state, "/compact", %{})}
     end
   end
 
@@ -1050,12 +1098,9 @@ defmodule Loom.Agent.Session do
       # So is a referenced session.
       bare = files == [] and refs == []
 
-      cond do
-        String.trim(text) == "" and bare -> {:reply, {:error, :empty}, state}
-        reload?(text) and bare -> reload(state, text, opts)
-        command?(text, "/cron") and bare -> list_cron(state, text, opts)
-        true -> accept(state, text, files, refs, opts)
-      end
+      if String.trim(text) == "" and bare,
+        do: {:reply, {:error, :empty}, state},
+        else: accept(state, text, files, refs, opts)
     else
       {:error, reason} -> {:reply, {:error, reason}, state}
     end
@@ -1132,7 +1177,7 @@ defmodule Loom.Agent.Session do
 
   # The project's name or instructions changed. Mid-turn, the new text goes
   # into the handle and Claude Code lets its process go once the turn ends, as
-  # `/reload` would; Codex reads it at its next resume.
+  # a reload would; Codex reads it at its next resume.
   def handle_info(:refresh_instructions, %{handle: handle, status: status} = state)
       when is_map(handle) and busy(status) do
     project = project_of(state.project_id)
@@ -1298,45 +1343,6 @@ defmodule Loom.Agent.Session do
 
   # ── The turn ────────────────────────────────────────────────────────────
 
-  # Loom's own command, never sent to a backend. Only the whole message counts,
-  # so a sentence that mentions /reload is still a sentence.
-  defp reload?(text), do: command?(text, "/reload")
-
-  defp command?(text, command), do: String.trim(text) == command
-
-  # Shown like any message (the client is waiting for its `:user` event to
-  # replace the optimistic bubble), then answered by loom itself. The backend
-  # never sees it, so the turn state and the queue are untouched.
-  defp reload(state, text, opts) do
-    Loom.Agent.reload_backends()
-    state = state |> echo(text, opts) |> emit(:reload_requested, %{})
-    {:reply, {:ok, :reloaded}, state}
-  end
-
-  # `/cron` lists every scheduled job, in whichever session it is typed. Jobs
-  # are made by an agent over `bin/loom rpc`; see `Loom.Cron`.
-  defp list_cron(state, text, opts) do
-    jobs =
-      try do
-        Loom.Cron.list()
-      catch
-        :exit, _ -> []
-      end
-
-    state = state |> echo(text, opts) |> emit(:cron_jobs, %{jobs: jobs})
-    {:reply, {:ok, :listed}, state}
-  end
-
-  defp echo(state, text, opts) do
-    emit(state, :user, %{
-      text: text,
-      files: [],
-      origin: Keyword.get(opts, :origin, "unknown"),
-      client_msg_id: Keyword.get(opts, :client_msg_id),
-      status: :sent
-    })
-  end
-
   # A submitted message, once its attachments have been vouched for.
   defp accept(state, text, files, refs, opts) do
     state =
@@ -1368,14 +1374,15 @@ defmodule Loom.Agent.Session do
     message = Keyword.get(opts, :prompt) || text |> Files.prompt(files) |> Refs.prompt(refs)
 
     # Where the user is writing from, ahead of the message it applies to, and
-    # only when it differs from what this conversation was last told. Not ahead
-    # of `/compact` (see `compact?/1`): the next message carries it.
-    where = Keyword.get(opts, :where)
-
+    # only when it differs from what this conversation was last told.
     {message, state} =
-      if is_binary(where) and where != state.where_told and not compact?(message),
-        do: {where <> "\n\n" <> message, %{state | where_told: where}},
-        else: {message, state}
+      case Keyword.get(opts, :where) do
+        where when is_binary(where) and where != state.where_told ->
+          {where <> "\n\n" <> message, %{state | where_told: where}}
+
+        _ ->
+          {message, state}
+      end
 
     cond do
       state.status == :classifying ->
@@ -1604,13 +1611,12 @@ defmodule Loom.Agent.Session do
 
   defp drain(state) do
     # The whole queue becomes one message. See the moduledoc.
-    queue = state.queue
-    text = Enum.join(queue, "\n\n")
+    text = with_notice(state.notice, Enum.join(state.queue, "\n\n"))
+    start_turn(state, text, %{queue: [], notice: nil})
+  end
 
-    # `/compact` goes out bare, and the notice waits for the next message.
-    {text, notice} =
-      if compact?(text), do: {text, state.notice}, else: {with_notice(state.notice, text), nil}
-
+  # `sent` is what of the state went out with the text, once it has.
+  defp start_turn(state, text, sent) do
     state = cancel_release(state)
     handle = Backend.set_effort(state.backend, state.handle, state.effort)
     handle = Backend.set_model(state.backend, handle, state.model)
@@ -1622,7 +1628,8 @@ defmodule Loom.Agent.Session do
         # hung. The backend's own status event moves us to `:running`.
         # The queue went out: said explicitly, not left for clients to infer
         # from the status change.
-        %{state | handle: handle, queue: [], notice: notice}
+        %{state | handle: handle}
+        |> Map.merge(sent)
         |> checkpoint()
         |> persist_and_broadcast_queue()
         |> set_status(:starting)
@@ -1982,10 +1989,6 @@ defmodule Loom.Agent.Session do
       if notice, do: notice <> "\n\n" <> replies, else: replies
     end
   end
-
-  # A backend runs `/compact` only when the message begins with it. With a note
-  # of Loom's in front it is ordinary text, and the model answers it instead.
-  defp compact?(text), do: text =~ ~r/\A\s*\/compact(\s|\z)/
 
   defp with_notice(nil, text), do: text
   defp with_notice(notice, text), do: notice <> "\n\n---\n\n" <> text
