@@ -108,6 +108,33 @@ defmodule Loom.Agent.SessionTest do
       assert Agent.info(id).status == :starting
     end
 
+    test "/compact goes out bare; where the user is waits for the next message" do
+      id = new_session()
+      where = "[Note from Loom: on the phone]"
+
+      assert {:ok, :started} = Agent.submit(id, "/compact", where: where)
+      assert BackendStub.await_turn() == "/compact"
+      finish_turn(id)
+
+      Agent.submit(id, "hello", where: where)
+      assert BackendStub.await_turn() == where <> "\n\nhello"
+      finish_turn(id)
+
+      Agent.submit(id, "again", where: where)
+      assert BackendStub.await_turn() == "again"
+    end
+
+    test "/compact goes out bare; a pending notice waits for the next message" do
+      id = new_session(notice: "[Note from Loom: moved]")
+
+      Agent.submit(id, "/compact")
+      assert BackendStub.await_turn() == "/compact"
+      finish_turn(id)
+
+      Agent.submit(id, "hello")
+      assert BackendStub.await_turn() == "[Note from Loom: moved]\n\n---\n\nhello"
+    end
+
     test "a session marked done is not done once the user writes in it again" do
       id = new_session()
       assert :ok = Agent.done(id, true)

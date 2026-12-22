@@ -1368,15 +1368,14 @@ defmodule Loom.Agent.Session do
     message = Keyword.get(opts, :prompt) || text |> Files.prompt(files) |> Refs.prompt(refs)
 
     # Where the user is writing from, ahead of the message it applies to, and
-    # only when it differs from what this conversation was last told.
-    {message, state} =
-      case Keyword.get(opts, :where) do
-        where when is_binary(where) and where != state.where_told ->
-          {where <> "\n\n" <> message, %{state | where_told: where}}
+    # only when it differs from what this conversation was last told. Not ahead
+    # of `/compact` (see `compact?/1`): the next message carries it.
+    where = Keyword.get(opts, :where)
 
-        _ ->
-          {message, state}
-      end
+    {message, state} =
+      if is_binary(where) and where != state.where_told and not compact?(message),
+        do: {where <> "\n\n" <> message, %{state | where_told: where}},
+        else: {message, state}
 
     cond do
       state.status == :classifying ->
@@ -1606,7 +1605,11 @@ defmodule Loom.Agent.Session do
   defp drain(state) do
     # The whole queue becomes one message. See the moduledoc.
     queue = state.queue
-    text = with_notice(state.notice, Enum.join(queue, "\n\n"))
+    text = Enum.join(queue, "\n\n")
+
+    # `/compact` goes out bare, and the notice waits for the next message.
+    {text, notice} =
+      if compact?(text), do: {text, state.notice}, else: {with_notice(state.notice, text), nil}
 
     state = cancel_release(state)
     handle = Backend.set_effort(state.backend, state.handle, state.effort)
@@ -1619,7 +1622,7 @@ defmodule Loom.Agent.Session do
         # hung. The backend's own status event moves us to `:running`.
         # The queue went out: said explicitly, not left for clients to infer
         # from the status change.
-        %{state | handle: handle, queue: [], notice: nil}
+        %{state | handle: handle, queue: [], notice: notice}
         |> checkpoint()
         |> persist_and_broadcast_queue()
         |> set_status(:starting)
@@ -1979,6 +1982,10 @@ defmodule Loom.Agent.Session do
       if notice, do: notice <> "\n\n" <> replies, else: replies
     end
   end
+
+  # A backend runs `/compact` only when the message begins with it. With a note
+  # of Loom's in front it is ordinary text, and the model answers it instead.
+  defp compact?(text), do: text =~ ~r/\A\s*\/compact(\s|\z)/
 
   defp with_notice(nil, text), do: text
   defp with_notice(notice, text), do: notice <> "\n\n---\n\n" <> text
