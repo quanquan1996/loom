@@ -86,17 +86,20 @@ the model the message twice, so the session comes back `:interrupted`, with its
 queue kept and a status event explaining why. A session being *deleted* still
 kills its process.
 
-### 2.4 `/reload`
+### 2.4 The chat menu's commands
 
-Loom's own command; it never reaches a backend. Typed in any session, it tells
+The ••• menu sends `"command"` on the session's channel, never a message:
+nothing typed is a command of Loom's. `compact` runs `/compact` as a turn of its
+own, bare, and is refused while a turn runs or a message is parked. `cron` lists
+the scheduled jobs (§2.5).
+
+`reload` never reaches a backend. From any session, it tells
 every session to let its backend process go: right away if idle, at the end of
 the turn if not. The next Claude Code turn is then a fresh `claude --resume`
 that reads the new settings, MCP servers and skills. Codex has one shared
 app-server, which restarts itself as soon as no Codex turn is running. Its
 threads are reattached silently on their next turn
-([backends.md §6.11](backends.md)). Only a message that is exactly `/reload`
-counts. The composer suggests `/compact`, `/reload` and `/cron` when the first
-character is `/`.
+([backends.md §6.11](backends.md)).
 
 ### 2.5 Scheduled prompts
 
@@ -133,8 +136,8 @@ steers or queues it as usual.
   bin/loom rpc 'IO.inspect(Loom.Cron.delete("c_…"))'
   ```
 
-- **`/cron`**, typed in any session, lists every job. Like `/reload`, it never
-  reaches a backend.
+- **Scheduled jobs** in any chat's menu lists every job in its transcript. It
+  never reaches a backend.
 
 ### 2.6 Notifications
 

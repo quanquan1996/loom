@@ -53,6 +53,16 @@ defmodule LoomWeb.AgentChannelTest do
     :ok
   end
 
+  test "the menu's commands, and nothing else by that name", %{id: id} do
+    {:ok, _, socket} = attach(id)
+    assert_reply push(socket, "command", %{"name" => "cron"}), :ok
+    assert_push "event", %{kind: :cron_jobs}
+
+    assert_reply push(socket, "command", %{"name" => "compact"}), :error, %{
+      reason: ":nothing_to_compact"
+    }
+  end
+
   describe "joining" do
     test "the reply is a snapshot the client can start from", %{id: id} do
       assert {:ok, snapshot, _socket} = attach(id)

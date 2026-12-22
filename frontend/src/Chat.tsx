@@ -10,6 +10,7 @@ import {
   Clock as ClockIcon,
   CornerDownRight,
   Ellipsis,
+  FoldVertical,
   Forward,
   HatGlasses,
   Inbox,
@@ -21,6 +22,7 @@ import {
   Moon,
   PanelLeft,
   Plus,
+  RefreshCw,
   RotateCw,
   Share as ShareIcon,
   Square,
@@ -73,7 +75,7 @@ import { isComposing } from "./ime"
 import { Markdown, MessageCopy, OutputLink } from "./markdown"
 import { ShareView } from "./Share"
 import { useNarrow } from "./useNarrow"
-import { useAgent } from "./useAgent"
+import { useAgent, type ChatCommand } from "./useAgent"
 import { useDraft } from "./useDraft"
 import {
   useAttachments,
@@ -189,7 +191,7 @@ export function Chat({
   recent,
   onOpenSession,
 }: Props) {
-  const { transcript, joinError, submit, resend, discard, interrupt, dropQueued, rename, draft: remoteDraft } = useAgent(
+  const { transcript, joinError, submit, resend, discard, interrupt, command, dropQueued, rename, draft: remoteDraft } = useAgent(
     session.id,
     (event) => {
       if (event.kind === "output_files") {
@@ -206,6 +208,8 @@ export function Chat({
     },
   )
   const busy = isBusy(transcript)
+  // Compacting is a turn of its own: not during one, nor with nothing said yet.
+  const canCompact = !busy && transcript.queue.length === 0 && transcript.events.length > 0
   // A voice chat's call (`Voice.tsx`): in place of the composer while it goes on.
   const voice = useVoice(session.id, session.voice === true)
   const calling = session.voice === true && inCall(voice)
@@ -346,6 +350,8 @@ export function Chat({
               onContinue={onContinue}
               onKeep={incognito?.onKeep}
               onShare={() => setSharing(true)}
+              onCommand={command}
+              canCompact={canCompact}
             />
           ) : (
             <>
@@ -380,6 +386,8 @@ export function Chat({
             onContinue={onContinue}
             onKeep={incognito?.onKeep}
             onShare={() => setSharing(true)}
+            onCommand={command}
+            canCompact={canCompact}
           />
             </>
           )}
@@ -818,6 +826,8 @@ function PaneMenu({
   onContinue,
   onKeep,
   onShare,
+  onCommand,
+  canCompact,
   panes = true,
 }: {
   session: AgentInfo
@@ -831,6 +841,8 @@ function PaneMenu({
   onContinue?: (backend?: AgentBackend) => Promise<void>
   onKeep?: () => void
   onShare?: () => void
+  onCommand: (name: ChatCommand) => void
+  canCompact: boolean
 }) {
   const [at, setAt] = useState<{ top: number; right: number } | null>(null)
   const [view, setView] = useState<"main" | "model" | "continue">("main")
@@ -940,6 +952,28 @@ function PaneMenu({
             )}
             <div className="session-menu-sep" />
             <MeetingItem sessionId={session.id} onPick={() => setAt(null)} />
+            <div className="session-menu-sep" />
+            <button
+              role="menuitem"
+              disabled={!canCompact}
+              title={t("Summarize the conversation to free up context")}
+              onClick={() => pick(() => onCommand("compact"))}
+            >
+              <FoldVertical />
+              {t("Compact context")}
+            </button>
+            <button role="menuitem" title={t("List every scheduled job")} onClick={() => pick(() => onCommand("cron"))}>
+              <ClockIcon />
+              {t("Scheduled jobs")}
+            </button>
+            <button
+              role="menuitem"
+              title={t("Read settings, MCP servers and skills again")}
+              onClick={() => pick(() => onCommand("reload"))}
+            >
+              <RefreshCw />
+              {t("Reload agent config")}
+            </button>
             <div className="session-menu-sep" />
             {/* A home-screen app has no reload of its own. */}
             <button role="menuitem" onClick={() => location.reload()}>
@@ -2095,21 +2129,6 @@ function TwoLines() {
 
 // ── Composer ───────────────────────────────────────────────────────────────
 
-// What a message can be instead of a prompt. `/compact` goes to the backend
-// (Codex's adapter turns it into an RPC); `/reload` and `/cron` are loom's own.
-const COMMANDS = [
-  { name: "/compact", hint: t("summarize the conversation to free up context") },
-  { name: "/reload", hint: t("reload Claude Code and Codex config: settings, MCP, skills") },
-  { name: "/cron", hint: t("list every scheduled job") },
-]
-
-// Only a message that *starts* with `/` is a command, and only while the first
-// word is still being typed: a `/` later on is just text.
-function commandMatches(text: string) {
-  if (!text.startsWith("/") || /\s/.test(text)) return []
-  return COMMANDS.filter((c) => c.name.startsWith(text))
-}
-
 function Composer({
   busy,
   interrupted,
@@ -2149,17 +2168,6 @@ function Composer({
   // True between compositionstart and compositionend. Needed in addition to
   // `isComposing` because the two disagree across browsers — see below.
   const composingRef = useRef(false)
-
-  // The command menu: open while the text could still become a command, until
-  // Escape dismisses it (typing anything brings it back).
-  const [pick, setPick] = useState(0)
-  const [dismissed, setDismissed] = useState<string | null>(null)
-  const matches = dismissed === text ? [] : commandMatches(text)
-  const selected = matches[Math.min(pick, matches.length - 1)]
-  const complete = (name: string) => {
-    setText(name)
-    ref.current?.focus()
-  }
 
   // One line with the buttons beside it until the text needs more; then the
   // text gets the full width and the buttons drop to a row underneath.
@@ -2230,26 +2238,6 @@ function Composer({
       )}
 
       <div className={"composer-box" + (multiline ? " multiline" : "")}>
-        {selected && (
-          <ul className="command-menu" role="listbox">
-            {matches.map((c) => (
-              <li
-                key={c.name}
-                role="option"
-                aria-selected={c === selected}
-                className={c === selected ? "on" : ""}
-                // mousedown, not click: the textarea must keep focus.
-                onMouseDown={(e) => {
-                  e.preventDefault()
-                  complete(c.name)
-                }}
-              >
-                <span className="name">{c.name}</span>
-                <span className="hint">{c.hint}</span>
-              </li>
-            ))}
-          </ul>
-        )}
         <input
           ref={picker}
           className="composer-file"
@@ -2286,11 +2274,7 @@ function Composer({
                 ? t("Stopped — type to continue")
                 : t("Message the agent…")
           }
-          onChange={(e) => {
-            setText(e.target.value)
-            setPick(0)
-            setDismissed(null)
-          }}
+          onChange={(e) => setText(e.target.value)}
           // A pasted screenshot is the commonest attachment there is, and it
           // never exists as a file on disk to pick.
           onPaste={(e) => {
@@ -2306,27 +2290,6 @@ function Composer({
             composingRef.current = false
           }}
           onKeyDown={(e) => {
-            if (selected && !composingRef.current && !e.nativeEvent.isComposing) {
-              const n = matches.length
-              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                e.preventDefault()
-                setPick((pick + (e.key === "ArrowDown" ? 1 : n - 1)) % n)
-                return
-              }
-              if (e.key === "Escape") {
-                e.preventDefault()
-                setDismissed(text)
-                return
-              }
-              // Tab, or Enter on a half-typed name, completes it; Enter on a
-              // complete one falls through and sends.
-              if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey && text !== selected.name)) {
-                e.preventDefault()
-                complete(selected.name)
-                return
-              }
-            }
-
             // Enter sends; Shift+Enter or Ctrl+Enter (⌘+Enter on a Mac) is a
             // new line. On a touch screen return is a new line and the send
             // button sends: a phone's keyboard has no other way to break a line.

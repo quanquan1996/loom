@@ -162,9 +162,11 @@ When the app-server exits:
 Sessions reattach before their next turn, so the only visible loss is the turn
 that was running.
 
-### 6.9 `/compact`
+### 6.9 Compacting
 
-- **CC** runs `/compact` sent as a normal message. The context size comes from
+The session sends `/compact` as the whole prompt (architecture.md §2.4).
+
+- **CC** runs it from stdin, but only when the message begins with it. The context size comes from
   `post_tokens`.
 - **Codex** doesn't run slash commands. A message that is exactly `/compact`
   becomes `thread/compact/start`. Its `tokenUsage.last` is all zeros, so the
@@ -195,7 +197,7 @@ then used an MCP server added meanwhile.
 ### 6.12 A conversation that never ran cannot be resumed
 
 Both backends only write a conversation to disk on its first turn. A session
-created and then restarted (a deploy, `/reload`) before anything was sent has
+created and then restarted (a deploy, a reload) before anything was sent has
 an id and nothing behind it:
 
 - **CC:** `--resume <uuid>` prints `No conversation found` and exits 1, on every

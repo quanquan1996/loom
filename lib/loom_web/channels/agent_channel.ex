@@ -7,6 +7,7 @@ defmodule LoomWeb.AgentChannel do
     - "submit"    : %{"text" => _, "client_msg_id" => _, "files" => [%{"path" => _}],
                       "refs" => [%{"id" => _}]}
     - "interrupt" : %{}
+    - "command"   : %{"name" => "compact" | "reload" | "cron"}, from the chat's menu
 
   Server → client:
     - "event" : one transcript event, `%{seq:, at:, kind:, payload:}`
@@ -76,6 +77,13 @@ defmodule LoomWeb.AgentChannel do
     # not immediately start something else. The user continues by typing, which
     # sends the parked messages along with the new one.
     case Agent.interrupt(socket.assigns.session_id) do
+      :ok -> {:reply, :ok, socket}
+      {:error, reason} -> {:reply, {:error, %{reason: inspect(reason)}}, socket}
+    end
+  end
+
+  def handle_in("command", %{"name" => name}, socket) when name in ~w(compact reload cron) do
+    case Agent.command(socket.assigns.session_id, String.to_existing_atom(name)) do
       :ok -> {:reply, :ok, socket}
       {:error, reason} -> {:reply, {:error, %{reason: inspect(reason)}}, socket}
     end
