@@ -347,6 +347,34 @@ defmodule LoomWeb.NodeTest do
     end
   end
 
+  describe "waking" do
+    setup do
+      path = Nodes.Wake.path()
+      File.mkdir_p!(Path.dirname(path))
+      on_exit(fn -> File.rm(path) end)
+      %{path: path}
+    end
+
+    test "only a device with a command can be woken", %{path: path} do
+      {node, _token} = register("SleepyPC")
+      assert %{wake: false} = Enum.find(Nodes.list(), &(&1.id == node.id))
+      assert {:error, _} = Nodes.Wake.run("SleepyPC")
+
+      File.write!(path, ~s({"sleepypc": "true"}))
+      assert %{wake: true} = Enum.find(Nodes.list(), &(&1.id == node.id))
+      assert :ok = Nodes.Wake.run("SleepyPC")
+
+      File.write!(path, "not json")
+      assert %{wake: false} = Enum.find(Nodes.list(), &(&1.id == node.id))
+    end
+
+    test "a command that fails or hangs is an error", %{path: path} do
+      File.write!(path, ~s({"a": "exit 3", "b": "sleep 5"}))
+      assert {:error, "the wake command failed (exit 3)"} = Nodes.Wake.run("a")
+      assert {:error, "the wake command did not finish"} = Nodes.Wake.run("b", 50)
+    end
+  end
+
   describe "port forwarding" do
     test "is off until switched on, and the switch is in the summary" do
       {node, socket} = online()

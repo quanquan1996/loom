@@ -545,6 +545,22 @@
   box-shadow: 0 0 0 2px #0a84ff;
 }
 
+.device-wake {
+  flex: 0 0 auto;
+  padding: 3px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--fg) 10%, transparent);
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.device-wake:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .device-port {
   flex: 0 0 auto;
   width: 3.8em;

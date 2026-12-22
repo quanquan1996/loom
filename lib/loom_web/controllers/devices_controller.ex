@@ -83,6 +83,17 @@ defmodule LoomWeb.DevicesController do
     end
   end
 
+  @doc "Send an offline device its wake-up; see `Loom.Nodes.Wake`."
+  def wake(conn, %{"id" => id}) do
+    with %{name: name} <- Enum.find(Nodes.list(), {:error, :not_found}, &(&1.id == id)),
+         :ok <- Nodes.Wake.run(name) do
+      Logger.info("Devices: #{LoomWeb.ClientAddress.of(conn)} woke #{name}")
+      send_resp(conn, 204, "")
+    else
+      {:error, reason} -> refuse(conn, reason)
+    end
+  end
+
   defp remembered_port(id) do
     Enum.find_value(Nodes.list(), 5900, &(&1.id == id && &1.forward_port))
   end

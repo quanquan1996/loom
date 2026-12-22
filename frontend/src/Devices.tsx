@@ -10,6 +10,7 @@ import {
   forwardOff,
   forwardOn,
   setForwardPort,
+  wakeDevice,
   installCommands,
   type Device,
 } from "./api"
@@ -93,6 +94,20 @@ export function DevicesDialog({
     }
   }
 
+  // When each device was last sent a wake-up. Kept here, not in the row: the
+  // row moves to another group, and closes, while the machine starts.
+  const [waking, setWaking] = useState<Record<string, number>>({})
+  const wake = async (device: Device) => {
+    setWaking((w) => ({ ...w, [device.id]: Date.now() }))
+    try {
+      await wakeDevice(device.id)
+      setError(null)
+    } catch (e) {
+      setWaking(({ [device.id]: _, ...rest }) => rest)
+      setError((e as Error).message)
+    }
+  }
+
   return createPortal(
     <div className="modal-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal devices" role="dialog" aria-label={t("Devices")}>
@@ -121,6 +136,8 @@ export function DevicesDialog({
                     onForward={(port) => forward(d, port)}
                     onPort={(port) => change(d, { forward_port: port }, () => setForwardPort(d.id, port))}
                     onVnc={() => onOpenDesktop(d)}
+                    wokenAt={waking[d.id]}
+                    onWake={() => void wake(d)}
                   />
                   {install?.id === d.id && (
                     <InstallBox code={install.code} onDone={() => setInstall(null)} />
@@ -219,6 +236,8 @@ function DeviceRow({
   onForward,
   onPort,
   onVnc,
+  wokenAt,
+  onWake,
 }: {
   device: Device
   // Its settings are shown: one device at a time, opened by tapping its row.
@@ -228,6 +247,9 @@ function DeviceRow({
   onForward: (port: number | null) => void
   onPort: (port: number) => void
   onVnc: () => void
+  // When a wake-up was last sent to it, if one was.
+  wokenAt: number | undefined
+  onWake: () => void
 }) {
   // The connect button was tapped with VNC off: the panel says what to switch on.
   const [hint, setHint] = useState(false)
@@ -295,6 +317,7 @@ function DeviceRow({
 
       {open && (
         <div className="device-panel">
+          {!device.online && device.wake && <WakeSetting wokenAt={wokenAt} onWake={onWake} />}
           <div className={"device-setting" + (hint ? " hint" : "")}>
             <span className="device-setting-label">
               VNC
@@ -331,6 +354,32 @@ function DeviceRow({
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+// A hibernating PC takes about a minute to connect again.
+const WAKE_MS = 120_000
+
+/** Wake an offline device. The line goes away by itself once it is online. */
+function WakeSetting({ wokenAt, onWake }: { wokenAt: number | undefined; onWake: () => void }) {
+  const [, tick] = useState(0)
+  const left = wokenAt === undefined ? 0 : wokenAt + WAKE_MS - Date.now()
+  useEffect(() => {
+    if (left <= 0) return
+    const timer = setTimeout(() => tick((n) => n + 1), left + 50)
+    return () => clearTimeout(timer)
+  }, [wokenAt]) // eslint-disable-line react-hooks/exhaustive-deps
+  const busy = left > 0
+
+  return (
+    <div className="device-setting">
+      <span className="device-setting-label">
+        {busy ? t("Waking… about a minute") : wokenAt === undefined ? t("Asleep or off") : t("No answer yet")}
+      </span>
+      <button className="device-wake" disabled={busy} onClick={onWake}>
+        {busy ? t("Waking…") : t("Wake")}
+      </button>
     </div>
   )
 }

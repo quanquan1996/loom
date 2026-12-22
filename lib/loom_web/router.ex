@@ -138,6 +138,7 @@ defmodule LoomWeb.Router do
     post "/devices/:id/install", DevicesController, :install
     post "/devices/:id/forward", DevicesController, :forward_on
     delete "/devices/:id/forward", DevicesController, :forward_off
+    post "/devices/:id/wake", DevicesController, :wake
     put "/devices/:id/files", DeviceFilesController, :upload
     put "/devices/:id/clipboard", DeviceFilesController, :clipboard
 
