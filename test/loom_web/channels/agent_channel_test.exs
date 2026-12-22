@@ -53,14 +53,9 @@ defmodule LoomWeb.AgentChannelTest do
     :ok
   end
 
-  test "the menu's commands, and nothing else by that name", %{id: id} do
+  test "compacting is refused with nothing said", %{id: id} do
     {:ok, _, socket} = attach(id)
-    assert_reply push(socket, "command", %{"name" => "cron"}), :ok
-    assert_push "event", %{kind: :cron_jobs}
-
-    assert_reply push(socket, "command", %{"name" => "compact"}), :error, %{
-      reason: ":nothing_to_compact"
-    }
+    assert_reply push(socket, "compact", %{}), :error, %{reason: ":nothing_to_compact"}
   end
 
   describe "joining" do

@@ -41,10 +41,9 @@ defmodule Loom.Agent.Session do
   conversation is unaffected — it lives in the backend's own store — the next
   turn just pays the cold start again. For Codex this is a no-op.
 
-  "Reload agent config" (`Loom.Agent.reload_backends/0`) lets every session's
-  backend go at once instead of on the timer, so changed config is read on the
-  next turn. A session that is mid-turn sets `reload_after_turn` and lets go
-  when it ends.
+  `Loom.Agent.reload_backends/0` lets every session's backend go at once instead
+  of on the timer, so changed config is read on the next turn. A session that is
+  mid-turn sets `reload_after_turn` and lets go when it ends.
 
   To continue, the user types. That submission merges with whatever was parked,
   so there is no resume button, no "continue or discard" prompt, and no second
@@ -155,15 +154,12 @@ defmodule Loom.Agent.Session do
   def interrupt(id), do: GenServer.call(via(id), :interrupt)
 
   @doc """
-  Something the chat's menu does that is not a message: `:compact` has the
-  backend summarize its context, `:reload` has every backend read its config
-  again, `:cron` lists the scheduled jobs in the transcript.
+  Have the backend summarize its context: the chat menu's "Compact context".
 
-  Compacting is a turn of its own, so it is refused (`:busy`) while one runs
-  or a message is parked, and with nothing said yet (`:nothing_to_compact`).
+  A turn of its own, so it is refused (`:busy`) while one runs or a message is
+  parked, and with nothing said yet (`:nothing_to_compact`).
   """
-  def command(id, name) when name in [:compact, :reload, :cron],
-    do: GenServer.call(via(id), {:command, name})
+  def compact(id), do: GenServer.call(via(id), :compact)
 
   @doc """
   Discard one queued message by its position, oldest first.
@@ -760,24 +756,7 @@ defmodule Loom.Agent.Session do
     end
   end
 
-  def handle_call({:command, :reload}, _from, state) do
-    Loom.Agent.reload_backends()
-    {:reply, :ok, emit(state, :reload_requested, %{})}
-  end
-
-  # Jobs are made by an agent over `bin/loom rpc`; see `Loom.Cron`.
-  def handle_call({:command, :cron}, _from, state) do
-    jobs =
-      try do
-        Loom.Cron.list()
-      catch
-        :exit, _ -> []
-      end
-
-    {:reply, :ok, emit(state, :cron_jobs, %{jobs: jobs})}
-  end
-
-  def handle_call({:command, :compact}, _from, state) do
+  def handle_call(:compact, _from, state) do
     cond do
       state.call != nil ->
         {:reply, {:error, :in_a_call}, state}

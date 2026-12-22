@@ -17,7 +17,7 @@ defmodule Loom.Cron do
       …
       \"""}))'
 
-  and listed in any session from its menu.
+  and listed on the Tasks page.
 
   - **Wall-clock time.** A job carries `utc_offset`, in minutes, and its
     expression is read in that time: `0 9 * * 1` with 480 is Monday 09:00 in

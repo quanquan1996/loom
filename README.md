@@ -108,8 +108,7 @@ See the [changelog](CHANGELOG.md) for what came in which version.
 - **Turns survive restarts.** A Claude Code or Kiro turn keeps running while
   Loom is down, even after a crash, and is picked up where it was. Only a
   Codex turn is waited for before a restart.
-- **In the chat's ••• menu**: compact the context, list the scheduled jobs,
-  reload the agents' config.
+- **Compact context** in the chat's ••• menu.
 
 ### Chat on a phone
 

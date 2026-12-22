@@ -147,7 +147,7 @@ defmodule Loom.Agent do
 
   @doc """
   Make both backends pick up changed config — settings, MCP servers, skills —
-  without restarting loom. What the chat menu's "Reload agent config" does.
+  without restarting loom: `bin/loom rpc 'Loom.Agent.reload_backends()'`.
 
   Every session is told to let its backend process go (now if idle, after its
   turn if not), which is what Claude Code needs: the next turn starts a fresh
@@ -165,7 +165,7 @@ defmodule Loom.Agent do
 
   defdelegate submit(id, text, opts \\ []), to: Session
   defdelegate interrupt(id), to: Session
-  defdelegate command(id, name), to: Session
+  defdelegate compact(id), to: Session
   defdelegate drop_queued(id, index), to: Session
   defdelegate rename(id, title), to: Session
   defdelegate retitle(id, title), to: Session
