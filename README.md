@@ -75,7 +75,7 @@ commits on top. It does not track upstream.
 | Session kinds | Normal | **Incognito** (sandboxed, auto-deleted after 30 days), **Continue in new chat** (fork or read), classifier-stopped sessions set aside |
 | Composer | Text + attachments | **Suggested replies** (incl. several questions at once), drafts synced across devices, failed messages kept with resend, atomic attachment upload |
 | Copying | Select text | Tap inline code to copy; copy button under every message |
-| Scheduling | `/cron` | **Tasks page**, HTTP API, wall-clock times, tasks described in plain words |
+| Scheduling | a list in the chat | **Tasks page**, HTTP API, wall-clock times, tasks described in plain words |
 | Autonomy | — | **Virtual employees** (budget, KPIs, workstation on one device, shared boss profile), **Sleep / Dream** memory consolidation |
 | Notifications | Push when a turn ends | **The bell**: prioritised notices (0–10) posted by agents, each opening a session of its own with the full brief, where you ask and decide; Later and Done; plus your to-do list. Only the bell rings the phone; 0–1 can ring through silent mode (Bark) |
 | Meetings | — | **Meeting mode**: live transcript in the browser or on the server (mic + shared screen), hints every ~30 s, minutes at the end, hotwords the agent learns |
@@ -108,8 +108,8 @@ See the [changelog](CHANGELOG.md) for what came in which version.
 - **Turns survive restarts.** A Claude Code or Kiro turn keeps running while
   Loom is down, even after a crash, and is picked up where it was. Only a
   Codex turn is waited for before a restart.
-- **Slash commands**: `/compact`, `/reload`, `/cron`, with a menu in the
-  composer.
+- **In the chat's ••• menu**: compact the context, list the scheduled jobs,
+  reload the agents' config.
 
 ### Chat on a phone
 

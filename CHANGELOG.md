@@ -18,6 +18,13 @@ that ran live. Format after [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+- **No more slash commands.** Compacting the context, the list of scheduled jobs
+  and reloading the agents' config are buttons in the chat's ••• menu.
+
+### Fixed
+- Compacting did nothing when Loom had a note to put ahead of the message.
+
 ## [0.8.0] – 2026-12-12
 
 ### Added

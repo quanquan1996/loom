@@ -406,7 +406,7 @@ export type TimelineItem =
   // filed), so it does not end the replies offered before it.
   | { key: string; kind: "notice"; text: string; aside?: boolean }
   | { key: string; kind: "retry"; text: string }
-  // The answer to `/cron`: every scheduled job, as of when it was typed.
+  // "Scheduled jobs" in the menu: every job, as of when it was asked.
   | { key: string; kind: "cron"; jobs: CronJob[] }
   | { key: string; kind: "error"; text: string }
   | {
@@ -568,7 +568,7 @@ export function buildTimeline(t: Transcript): TimelineItem[] {
       }
 
       case "reload_requested":
-        // `/reload` is answered by loom, not the model; say what it set off.
+        // Done by loom, not the model; say what it set off.
         items.push({
           key,
           kind: "notice",
