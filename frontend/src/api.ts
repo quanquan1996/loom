@@ -1179,6 +1179,8 @@ export type Device = {
   forward: { port: number } | null
   // The port forwarding uses when switched on: 5900 until the user picks another.
   forward_port: number
+  // Loom has a command that wakes it (`~/.loom/wake.json`).
+  wake?: boolean
 }
 
 // The server words its refusals ("there is already a device called mac", "that
@@ -1240,6 +1242,11 @@ export function setForwardPort(id: string, port: number): Promise<{ node: Device
 
 export function forwardOff(id: string): Promise<{ node: Device }> {
   return apiCall(`/api/devices/${id}/forward`, { method: "DELETE" })
+}
+
+/** Send an offline device its wake-up; it is awake once it shows as online. */
+export function wakeDevice(id: string): Promise<void> {
+  return apiCall(`/api/devices/${id}/wake`, { method: "POST" })
 }
 
 /** A new install code for a device; using it replaces the device's token. */

@@ -579,6 +579,7 @@ defmodule Loom.Nodes do
     |> Map.put(:online, Map.has_key?(state.online, node.id))
     |> Map.put(:forward, forward_summary(state.forwards[node.id]))
     |> Map.put(:forward_port, Map.get(node, :forward_port) || 5900)
+    |> Map.put(:wake, Loom.Nodes.Wake.command(node.name) != nil)
   end
 
   defp remember_port(node, port, state) do

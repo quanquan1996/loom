@@ -725,6 +725,11 @@ agent ──zsh──> loom-node exec mac -- '…'      CLI, on this host
   Scheduler or another node's command) cannot launch the detached `cmd`, so
   removing the device leaves `loom-noded*.exe` behind. Everything else is
   removed. After a logon the daemon starts from the Run key, outside any job.
+- **Waking a device.** An offline device with an entry in `~/.loom/wake.json`
+  (`{"NAME": "shell command"}`, run on this host) has a Wake button in the
+  Devices dialog. A magic packet has to come from the device's own LAN, so the
+  command is usually a `loom-node exec` on another device there. The browser
+  only names the device; see `Loom.Nodes.Wake`.
 - **How the CLI gets in.** The CLI's routes, `/api/node/*`, share a port with
   everything Cloudflare forwards. They require the key from
   `~/.loom/node-cli.json`, a mode-600 file that loom writes at boot, so only
