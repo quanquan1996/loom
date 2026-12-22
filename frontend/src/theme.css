@@ -77,7 +77,6 @@ body,
 .modal,
 .chip.button,
 .option,
-.command-menu li,
 .composer-input,
 .composer-btn,
 .file-card,
@@ -101,7 +100,6 @@ samp,
 .tool-summary,
 .tool-input,
 .tool-output,
-.command-menu .name,
 .cron-id,
 .install-command,
 .project-path,
@@ -679,17 +677,6 @@ pre.code {
   opacity: 1;
 }
 
-.command-menu {
-  border: 0;
-  border-radius: 1rem;
-  background: var(--surface-menu);
-  box-shadow: 0 8px 28px var(--shadow);
-}
-
-.command-menu li.on {
-  background: color-mix(in srgb, var(--fg) 7%, transparent);
-}
-
 /* ── Menus, dialogs, buttons ────────────────────────────────────────────── */
 
 .session-menu,
@@ -1119,7 +1106,6 @@ pre.code,
 /* A white menu or dialog on a white page needs an edge. */
 [data-theme="light"] .session-menu,
 [data-theme="light"] .backend-menu,
-[data-theme="light"] .command-menu,
 [data-theme="light"] .modal {
   box-shadow:
     0 0 0 1px #0000000f,
