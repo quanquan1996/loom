@@ -22,7 +22,6 @@ import {
   Moon,
   PanelLeft,
   Plus,
-  RefreshCw,
   RotateCw,
   Share as ShareIcon,
   Square,
@@ -75,7 +74,7 @@ import { isComposing } from "./ime"
 import { Markdown, MessageCopy, OutputLink } from "./markdown"
 import { ShareView } from "./Share"
 import { useNarrow } from "./useNarrow"
-import { useAgent, type ChatCommand } from "./useAgent"
+import { useAgent } from "./useAgent"
 import { useDraft } from "./useDraft"
 import {
   useAttachments,
@@ -191,7 +190,7 @@ export function Chat({
   recent,
   onOpenSession,
 }: Props) {
-  const { transcript, joinError, submit, resend, discard, interrupt, command, dropQueued, rename, draft: remoteDraft } = useAgent(
+  const { transcript, joinError, submit, resend, discard, interrupt, compact, dropQueued, rename, draft: remoteDraft } = useAgent(
     session.id,
     (event) => {
       if (event.kind === "output_files") {
@@ -350,7 +349,7 @@ export function Chat({
               onContinue={onContinue}
               onKeep={incognito?.onKeep}
               onShare={() => setSharing(true)}
-              onCommand={command}
+              onCompact={compact}
               canCompact={canCompact}
             />
           ) : (
@@ -386,7 +385,7 @@ export function Chat({
             onContinue={onContinue}
             onKeep={incognito?.onKeep}
             onShare={() => setSharing(true)}
-            onCommand={command}
+            onCompact={compact}
             canCompact={canCompact}
           />
             </>
@@ -826,7 +825,7 @@ function PaneMenu({
   onContinue,
   onKeep,
   onShare,
-  onCommand,
+  onCompact,
   canCompact,
   panes = true,
 }: {
@@ -841,7 +840,7 @@ function PaneMenu({
   onContinue?: (backend?: AgentBackend) => Promise<void>
   onKeep?: () => void
   onShare?: () => void
-  onCommand: (name: ChatCommand) => void
+  onCompact: () => void
   canCompact: boolean
 }) {
   const [at, setAt] = useState<{ top: number; right: number } | null>(null)
@@ -957,22 +956,10 @@ function PaneMenu({
               role="menuitem"
               disabled={!canCompact}
               title={t("Summarize the conversation to free up context")}
-              onClick={() => pick(() => onCommand("compact"))}
+              onClick={() => pick(onCompact)}
             >
               <FoldVertical />
               {t("Compact context")}
-            </button>
-            <button role="menuitem" title={t("List every scheduled job")} onClick={() => pick(() => onCommand("cron"))}>
-              <ClockIcon />
-              {t("Scheduled jobs")}
-            </button>
-            <button
-              role="menuitem"
-              title={t("Read settings, MCP servers and skills again")}
-              onClick={() => pick(() => onCommand("reload"))}
-            >
-              <RefreshCw />
-              {t("Reload agent config")}
             </button>
             <div className="session-menu-sep" />
             {/* A home-screen app has no reload of its own. */}

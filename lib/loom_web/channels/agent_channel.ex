@@ -7,7 +7,7 @@ defmodule LoomWeb.AgentChannel do
     - "submit"    : %{"text" => _, "client_msg_id" => _, "files" => [%{"path" => _}],
                       "refs" => [%{"id" => _}]}
     - "interrupt" : %{}
-    - "command"   : %{"name" => "compact" | "reload" | "cron"}, from the chat's menu
+    - "compact"   : %{}
 
   Server → client:
     - "event" : one transcript event, `%{seq:, at:, kind:, payload:}`
@@ -82,8 +82,8 @@ defmodule LoomWeb.AgentChannel do
     end
   end
 
-  def handle_in("command", %{"name" => name}, socket) when name in ~w(compact reload cron) do
-    case Agent.command(socket.assigns.session_id, String.to_existing_atom(name)) do
+  def handle_in("compact", _params, socket) do
+    case Agent.compact(socket.assigns.session_id) do
       :ok -> {:reply, :ok, socket}
       {:error, reason} -> {:reply, {:error, %{reason: inspect(reason)}}, socket}
     end

@@ -86,14 +86,13 @@ the model the message twice, so the session comes back `:interrupted`, with its
 queue kept and a status event explaining why. A session being *deleted* still
 kills its process.
 
-### 2.4 The chat menu's commands
+### 2.4 Compacting, and reloading config
 
-The ••• menu sends `"command"` on the session's channel, never a message:
-nothing typed is a command of Loom's. `compact` runs `/compact` as a turn of its
-own, bare, and is refused while a turn runs or a message is parked. `cron` lists
-the scheduled jobs (§2.5).
+Nothing typed is a command of Loom's. **Compact context** in the ••• menu sends
+`"compact"` on the session's channel: `/compact` runs as a turn of its own, bare,
+and is refused while a turn runs or a message is parked.
 
-`reload` never reaches a backend. From any session, it tells
+`bin/loom rpc 'Loom.Agent.reload_backends()'` never reaches a backend. It tells
 every session to let its backend process go: right away if idle, at the end of
 the turn if not. The next Claude Code turn is then a fresh `claude --resume`
 that reads the new settings, MCP servers and skills. Codex has one shared
@@ -136,8 +135,6 @@ steers or queues it as usual.
   bin/loom rpc 'IO.inspect(Loom.Cron.delete("c_…"))'
   ```
 
-- **Scheduled jobs** in any chat's menu lists every job in its transcript. It
-  never reaches a backend.
 
 ### 2.6 Notifications
 

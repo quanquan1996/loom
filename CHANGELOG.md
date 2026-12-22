@@ -18,8 +18,9 @@ that ran live. Format after [Keep a Changelog](https://keepachangelog.com/).
 ## [Unreleased]
 
 ### Changed
-- **No more slash commands.** Compacting the context, the list of scheduled jobs
-  and reloading the agents' config are buttons in the chat's ••• menu.
+- **No more slash commands.** Compacting the context is a button in the chat's
+  ••• menu; scheduled jobs are on the Tasks page. `/reload` is gone:
+  `bin/loom rpc 'Loom.Agent.reload_backends()'`.
 
 ### Fixed
 - Compacting did nothing when Loom had a note to put ahead of the message.

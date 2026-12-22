@@ -93,9 +93,6 @@ function withUnsent(t: Transcript, id: string): Transcript {
   return kept.length ? { ...t, pending: [...t.pending, ...kept] } : t
 }
 
-/** What the chat's menu asks of the session that is not a message. */
-export type ChatCommand = "compact" | "reload" | "cron"
-
 type Agent = {
   transcript: Transcript
   joinError: string | null
@@ -104,7 +101,7 @@ type Agent = {
   resend: (clientMsgId: string) => void
   discard: (clientMsgId: string) => void
   interrupt: () => void
-  command: (name: ChatCommand) => void
+  compact: () => void
   dropQueued: (index: number) => void
   rename: (title: string) => void
   // The composer's draft as last written from any device, while this one has
@@ -423,8 +420,8 @@ export function useAgent(
     channelRef.current?.push("interrupt", {})
   }, [])
 
-  const command = useCallback((name: ChatCommand) => {
-    channelRef.current?.push("command", { name })
+  const compact = useCallback(() => {
+    channelRef.current?.push("compact", {})
   }, [])
 
   const dropQueued = useCallback((index: number) => {
@@ -435,5 +432,5 @@ export function useAgent(
     channelRef.current?.push("rename", { title })
   }, [])
 
-  return { transcript, joinError, submit, resend, discard, interrupt, command, dropQueued, rename, draft }
+  return { transcript, joinError, submit, resend, discard, interrupt, compact, dropQueued, rename, draft }
 }
