@@ -23,6 +23,12 @@ const KEYFRAME = 11
 const SETTINGS = 12
 const PASTE = 13
 
+// A connection made afresh that has shown no picture: asked for one again this
+// often, and given up as dead after so many asks (a display made for the pane
+// may take six seconds).
+const NUDGE_MS = 2000
+const NUDGES = 5
+
 const LAPTOP_KEY = "loom_screen_laptop"
 // Per device: "own" when the pane asks for a screen of its own shape.
 const DISPLAY_KEY = "loom_screen_display_"
@@ -95,10 +101,14 @@ export function Screen({
   const [typing, setTyping] = useState(false)
   const [text, setText] = useState("")
   // By hand: the forwarding switched back on first, as it may have lapsed.
-  const again = () =>
-    void forwardOn(device.id, device.port ?? 5900)
+  // Shown at once, so a second click doesn't start a second connection.
+  const again = () => {
+    setError(null)
+    setState("again")
+    void within(10_000, forwardOn(device.id, device.port ?? 5900))
       .catch(() => {})
       .then(() => setAttempt((n) => n + 1))
+  }
   const send = useRef<(type: number, body?: object) => void>(() => {})
   const [laptop, setLaptop] = useState(() => localStorage.getItem(LAPTOP_KEY) === "1")
   // From the button in the corner: the head gone, so the picture starts at
@@ -147,6 +157,7 @@ export function Screen({
     let retry: number | undefined
     let tries = 0
     let touched = 0
+    let watch: number | undefined
     // A picture came at some point: losing it is worth trying again for.
     let seen = false
     setState("connecting")
@@ -211,11 +222,14 @@ export function Screen({
         if (decoder!.state !== "configured" || (needKey && !key)) return
         needKey = false
         seen = true
+        clearInterval(watch)
         rejoin.made()
         const pts = Number(new DataView(body.buffer, body.byteOffset + 1, 8).getBigInt64(0))
         decoder!.decode(new EncodedVideoChunk({ type: key ? "key" : "delta", timestamp: pts, data: body.subarray(9) }))
         setError(null)
       } else if (type === ERROR) {
+        // It says why there is no picture: nothing to wait for.
+        clearInterval(watch)
         setError((JSON.parse(new TextDecoder().decode(body)) as { message: string }).message)
       } else if (type === DISPLAYS) {
         setDisplays((JSON.parse(new TextDecoder().decode(body)) as { displays: Display[] }).displays)
@@ -307,6 +321,7 @@ export function Screen({
       const ended = async () => {
         if (gone || channel !== ch) return
         channel = null
+        clearInterval(watch)
         const reason = await goodbye(l)
         drop(l)
         if (gone || link !== l) return
@@ -316,6 +331,26 @@ export function Screen({
       ch.addEventListener("close", () => void ended())
       // The switch going off closes the socket; a direct channel goes with it.
       if (l.via === "direct") l.ws.addEventListener("close", () => void ended())
+    }
+
+    // An open line is not yet a screen: the far side may have no picture to
+    // send, and then the last one stands there looking alive. Not for a
+    // direct line found while relayed: a still screen may send it nothing
+    // until something moves.
+    const watched = (l: DeviceLink) => {
+      clearInterval(watch)
+      let asked = 0
+      watch = window.setInterval(() => {
+        if (gone || !link || document.visibilityState !== "visible") return
+        if (asked++ < NUDGES) return out(KEYFRAME)
+        clearInterval(watch)
+        const dead = link
+        channel = null
+        link = null
+        drop(dead)
+        lost("")
+      }, NUDGE_MS)
+      attach(l)
     }
 
     // Relayed with P2P on: try again in the background, and move over when a
@@ -359,7 +394,7 @@ export function Screen({
         .then(
           (l) => {
             if (gone || !l) return drop(l)
-            attach(l)
+            watched(l)
             later()
           },
           () => lost(""),
@@ -380,6 +415,7 @@ export function Screen({
     return () => {
       gone = true
       clearInterval(timer)
+      clearInterval(watch)
       clearTimeout(retry)
       rejoin.stop()
       window.removeEventListener("online", online)
