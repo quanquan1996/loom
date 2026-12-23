@@ -5,7 +5,10 @@ speaks; any program that keeps to it can take its place. It runs
 sherpa-onnx (https://github.com/k2-fsa/sherpa-onnx, Apache-2.0): Silero VAD
 cuts each track into sentences, an offline model (Qwen3-ASR or SenseVoice)
 turns each sentence into text, and on the track whose voices are told apart
-a speaker embedding (3D-Speaker CAM++) says who spoke it.
+a speaker embedding (3D-Speaker CAM++) says who spoke it. People answer each
+other faster than VAD's pause, so there a "sentence" may hold two voices:
+pyannote's segmentation model finds the turns in it first (--segmentation;
+without it, one voice per sentence).
 
 Standard library only, besides sherpa-onnx itself, which Loom unpacks from
 its wheels into --py (no pip, venv or numpy needed).
@@ -49,6 +52,7 @@ def main():
     p.add_argument("--model", required=True, help="the unpacked model directory")
     p.add_argument("--vad", required=True)
     p.add_argument("--speaker", required=True, help="speaker embedding model")
+    p.add_argument("--segmentation", help="pyannote segmentation model")
     p.add_argument("--diarize", default="them", choices=["me", "them", "none"])
     p.add_argument("--threads", type=int, default=2)
     a = p.parse_args()
@@ -124,6 +128,14 @@ def main():
     if a.diarize != "none":
         ex = so.SpeakerEmbeddingExtractor(so.SpeakerEmbeddingExtractorConfig(model=a.speaker, num_threads=1))
         speakers = so.SpeakerEmbeddingManager(ex.dim)
+    turner = None
+    if ex and a.segmentation:
+        turner = so.OfflineSpeakerDiarization(so.OfflineSpeakerDiarizationConfig(
+            segmentation=so.OfflineSpeakerSegmentationModelConfig(
+                pyannote=so.OfflineSpeakerSegmentationPyannoteModelConfig(model=a.segmentation)),
+            embedding=so.SpeakerEmbeddingExtractorConfig(model=a.speaker),
+            clustering=so.FastClusteringConfig(num_clusters=-1, threshold=0.5),
+            min_duration_on=0.3, min_duration_off=0.3))
     count = 0
 
     def who(samples):
@@ -143,6 +155,36 @@ def main():
         speakers.add(str(count), emb)
         count += 1
         return count - 1
+
+    def turns(samples):
+        """[(offset, samples, speaker)]: one per change of voice."""
+        if turner is None or len(samples) < 1.5 * RATE:
+            return [(0, samples, who(samples))]
+        runs = []  # [label, start, end], neighbours of one voice joined
+        for t in turner.process(samples).sort_by_start_time():
+            b, e = int(t.start * RATE), int(t.end * RATE)
+            if runs and e <= runs[-1][2]:  # a "嗯" inside another's sentence
+                continue
+            if runs and runs[-1][0] == t.speaker:
+                runs[-1][2] = e
+            else:
+                runs.append([t.speaker, b, e])
+        if len(runs) < 2:
+            return [(0, samples, who(samples))]
+        # A voice is told by all it said here: a short turn alone says little.
+        said = {}
+        for label, b, e in runs:
+            said.setdefault(label, []).extend(samples[b:e])
+        names = {label: who(x) for label, x in said.items()}
+        # Cut halfway between one turn's end and the next one's start.
+        cuts = [0] + [(p[2] + q[1]) // 2 for p, q in zip(runs, runs[1:])] + [len(samples)]
+        out = []
+        for (label, _, _), b, e in zip(runs, cuts, cuts[1:]):
+            if out and out[-1][2] == names[label] >= 0:  # one voice after all
+                out[-1] = (out[-1][0], samples[out[-1][0] : e], names[label])
+            else:
+                out.append((b, samples[b:e], names[label]))
+        return out
 
     def pieces(samples):
         """Longer than the model takes (prompt + audio has a cap), or than a
@@ -172,10 +214,11 @@ def main():
                 whole = h[begin - hist_at[track] : end - hist_at[track]].tolist()
             else:
                 whole, begin = seg.samples, seg.start
-            for off, samples in pieces(whole):
-                recognise(track, (begin + off) / RATE, samples)
+            for at, turn, speaker in turns(whole) if track == a.diarize else [(0, whole, None)]:
+                for off, samples in pieces(turn):
+                    recognise(track, (begin + at + off) / RATE, samples, speaker)
 
-    def recognise(track, start, samples):
+    def recognise(track, start, samples, speaker):
         s = rec.create_stream()
         s.accept_waveform(RATE, samples)
         rec.decode_stream(s)
@@ -183,7 +226,6 @@ def main():
         if not text:
             print(f"no text from {len(samples) / RATE:.1f} s of {track}", file=sys.stderr, flush=True)
             return
-        speaker = who(samples) if track == a.diarize else None
         out({
             "type": "final", "track": track, "text": text,
             "start": round(start, 2), "end": round(start + len(samples) / RATE, 2),

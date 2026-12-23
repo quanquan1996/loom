@@ -16,7 +16,8 @@ defmodule Loom.Meeting.Recognizer do
 
   - sherpa-onnx's own wheels from PyPI, unzipped (no pip, venv or numpy) —
     `py/`; their digests come from PyPI's JSON for the pinned version,
-  - Silero VAD and a 3D-Speaker speaker-embedding model — `common/`,
+  - Silero VAD, a 3D-Speaker speaker-embedding model and pyannote's
+    segmentation model (who speaks when) — `common/`,
   - the model itself from sherpa-onnx's releases — `<model>/`.
 
   A page whose instance says "server" but has no model installed (or no
@@ -53,7 +54,10 @@ defmodule Loom.Meeting.Recognizer do
      "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6", 643_854},
     {"speaker.onnx",
      "#{@gh}/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx",
-     "53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b", 28_281_165}
+     "53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b", 28_281_165},
+    {"segmentation.onnx",
+     "https://huggingface.co/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0/resolve/main/model.onnx",
+     "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079", 5_992_913}
   ]
 
   # Roughly, for the size shown before the real one is known.
@@ -110,7 +114,8 @@ defmodule Loom.Meeting.Recognizer do
          model: model_dir(c.model),
          py: Path.join(dir(), "py"),
          vad: Path.join([dir(), "common", "silero_vad.onnx"]),
-         speaker: Path.join([dir(), "common", "speaker.onnx"])
+         speaker: Path.join([dir(), "common", "speaker.onnx"]),
+         segmentation: Path.join([dir(), "common", "segmentation.onnx"])
        }}
     else
       [_ | _] = argv when c.place == "server" -> {:ok, %{command: argv}}
@@ -126,7 +131,13 @@ defmodule Loom.Meeting.Recognizer do
 
   defp model_dir(model), do: Path.join(dir(), model)
   defp runtime_ok?, do: File.exists?(Path.join([dir(), "py", ".ok"]))
-  defp common_ok?, do: File.exists?(Path.join([dir(), "common", ".ok"]))
+  # Every file, not just the mark: an install from before one was added lacks it.
+  defp common_ok? do
+    Enum.all?([".ok" | Enum.map(@common, &elem(&1, 0))], fn name ->
+      File.exists?(Path.join([dir(), "common", name]))
+    end)
+  end
+
   defp model_ok?(m), do: File.exists?(Path.join(model_dir(m), ".ok"))
 
   defp installed?(m),

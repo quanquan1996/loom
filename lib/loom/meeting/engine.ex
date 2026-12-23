@@ -72,6 +72,8 @@ defmodule Loom.Meeting.Engine do
              opts.vad,
              "--speaker",
              opts.speaker,
+             "--segmentation",
+             opts.segmentation,
              "--diarize",
              opts.diarize,
              "--threads",
