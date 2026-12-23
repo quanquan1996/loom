@@ -1,12 +1,14 @@
 defmodule Loom.Projects.Classifier do
   @moduledoc """
-  Which of the user's projects a new session's first message belongs to, if
-  any.
+  Which of the user's projects a new session belongs to, if any.
 
   A `Loom.OneShot`, told the projects and asked for one id or `NONE`. It runs
-  alongside the first turn, not before it (a wait before the first word looked
-  like a hang); the session moves into the project when that turn ends. See
-  `Loom.Agent.Session`.
+  once the first turn is over, on what the user asked and what the agent
+  answered: a first message alone often names a customer or a tool only the
+  agent, with its memory, knows the place of. What a project's instructions say
+  it holds matters as much. Measured on 35 real sessions, picked for being hard:
+  16 right on the message alone with haiku, 34 on both, with the projects
+  described, with sonnet — which also answered faster. See `Loom.Agent.Session`.
 
   Anything that goes wrong — no `claude`, a timeout, an answer that is not one
   of the ids — is "no project": a session left where the user made it.
@@ -17,12 +19,16 @@ defmodule Loom.Projects.Classifier do
   # Enough of each project to tell them apart.
   @instructions_shown 300
   @message_shown 2000
+  @model "sonnet"
 
-  @doc "A project id from `projects`, or nil."
-  def classify(_text, []), do: nil
+  @doc """
+  A project id from `projects`, or nil. `messages` is the conversation so far,
+  oldest first, as `{"user" | "agent", text}`.
+  """
+  def classify(_messages, []), do: nil
 
-  def classify(text, projects) do
-    case Loom.OneShot.ask(prompt(projects), String.slice(text, 0, @message_shown)) do
+  def classify(messages, projects) do
+    case Loom.OneShot.ask(prompt(projects), excerpt(messages), model: @model) do
       {:ok, answer} ->
         pick(answer, projects)
 
@@ -33,6 +39,25 @@ defmodule Loom.Projects.Classifier do
 
         nil
     end
+  end
+
+  @doc false
+  # The first thing asked and the last thing answered: what came between is the
+  # agent saying what it is about to look at.
+  def excerpt(messages) do
+    asked = Enum.find_value(messages, "", fn {who, text} -> who == "user" && text end)
+
+    answered =
+      messages |> Enum.reverse() |> Enum.find_value("", fn {who, text} -> who == "agent" && text end)
+
+    """
+    <user>
+    #{String.slice(asked, 0, @message_shown)}
+    </user>
+    <assistant>
+    #{String.slice(answered, 0, @message_shown)}
+    </assistant>
+    """
   end
 
   @doc false
@@ -66,9 +91,9 @@ defmodule Loom.Projects.Classifier do
 
     """
     You file a new conversation into one of the user's projects. The user's \
-    first message follows. Reply with only the id of the one project it clearly \
-    belongs to, or NONE if it does not clearly belong to any. Do not answer the \
-    message itself.
+    first message and the assistant's reply to it follow. Reply with only the id \
+    of the one project it clearly belongs to, or NONE if it does not clearly \
+    belong to any. Do not answer the message itself.
 
     Projects:
     #{listed}

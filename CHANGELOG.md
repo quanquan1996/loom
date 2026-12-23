@@ -19,6 +19,11 @@ that ran live. Format after [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+- **New chats are filed after the first reply, not on the first message
+  alone**, by a better model, so a customer's name is no longer taken for an
+  app. The line that says where a chat went has a **Change** button.
+
 ## [0.9.0] – 2026-12-23
 
 ### Added

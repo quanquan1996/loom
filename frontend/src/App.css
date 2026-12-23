@@ -1724,6 +1724,20 @@
   margin-right: auto;
 }
 
+/* After "Loom filed this session under …". */
+.notice-refile {
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-style: normal;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
 /* A row's `…`, and the menu it opens; see SessionMenu.tsx. */
 .session-more:hover {
   background: var(--line);

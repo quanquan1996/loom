@@ -16,7 +16,23 @@ defmodule Loom.Projects.ClassifierTest do
     assert Classifier.pick(nil, @projects) == nil
   end
 
+  test "it reads the first question and the last answer" do
+    text =
+      Classifier.excerpt([
+        {"user", "about Mondo"},
+        {"agent", "Looking that up."},
+        {"agent", "Mondo is a customer." <> String.duplicate("x", 5000)}
+      ])
+
+    assert text =~ "about Mondo"
+    assert text =~ "Mondo is a customer."
+    refute text =~ "Looking that up."
+    assert String.length(text) < 2200
+    # An attachment alone, or a turn that failed before a word.
+    assert Classifier.excerpt([]) =~ "<user>"
+  end
+
   test "no projects, no call" do
-    assert Classifier.classify("anything", []) == nil
+    assert Classifier.classify([{"user", "anything"}], []) == nil
   end
 end

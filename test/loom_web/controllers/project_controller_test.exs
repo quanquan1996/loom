@@ -39,7 +39,8 @@ defmodule LoomWeb.ProjectControllerTest do
   defmodule PickClassifier do
     @moduledoc false
     # Answers whatever the test put in the application env, after a moment.
-    def classify(_text, _projects) do
+    def classify(messages, _projects) do
+      send(Application.get_env(:loom, :test_classifier_pid), {:classify, messages})
       Process.sleep(20)
       Application.get_env(:loom, :test_classifier_answer)
     end
@@ -49,6 +50,7 @@ defmodule LoomWeb.ProjectControllerTest do
     previous = Application.get_env(:loom, Loom.Projects)
     Application.put_env(:loom, Loom.Projects, Keyword.put(previous, :classifier, PickClassifier))
     Application.put_env(:loom, :test_classifier_answer, answer)
+    Application.put_env(:loom, :test_classifier_pid, self())
 
     on_exit(fn ->
       Application.put_env(:loom, Loom.Projects, previous)
@@ -219,7 +221,7 @@ defmodule LoomWeb.ProjectControllerTest do
     assert BackendStub.await_turn() == "again"
   end
 
-  describe "filing a new session's first message" do
+  describe "filing a new session after its first turn" do
     test "the turn starts at once, and moves into the project when it ends", %{conn: conn} do
       %{"id" => pid, "workspace" => ws} =
         create_project(conn, %{name: "Blog", instructions: "Casual."})
@@ -230,15 +232,20 @@ defmodule LoomWeb.ProjectControllerTest do
         conn |> post(~p"/api/agents", %{backend: "claude_code"}) |> json_response(201)
 
       {:ok, :started} = Agent.submit(id, "five titles for a post on hiking")
-      # No waiting for the classifier: the first word is the turn's.
+      # Not before the first turn, nor during it.
       assert BackendStub.await_turn() == "five titles for a post on hiking"
-      # Its answer lands mid-turn and waits for the turn to end.
-      Process.sleep(60)
-      refute_received {:stub_relocated, _, _}
-      assert Agent.info(id).project_id == nil
+      refute_receive {:classify, _}, 60
 
       [{session, _}] = Registry.lookup(Loom.Agent.Registry, id)
-      send(session, {:stub, [{:event, :turn_done, %{}}]})
+
+      send(
+        session,
+        {:stub, [{:event, :assistant_text, %{text: "Here are five."}}, {:event, :turn_done, %{}}]}
+      )
+
+      # On what was asked and what was answered.
+      assert_receive {:classify,
+                      [{"user", "five titles for a post on hiking"}, {"agent", "Here are five."}]}
 
       assert_receive {:stub_relocated, ^ws, instructions}
       assert instructions =~ "Casual."
@@ -256,7 +263,7 @@ defmodule LoomWeb.ProjectControllerTest do
       assert String.ends_with?(text, "again")
     end
 
-    test "an answer after a short turn moves it at once", %{conn: conn} do
+    test "written in again before the answer: it moves when that turn ends", %{conn: conn} do
       %{"id" => pid, "workspace" => ws} = create_project(conn, %{name: "Blog"})
       with_classifier(pid)
 
@@ -267,9 +274,17 @@ defmodule LoomWeb.ProjectControllerTest do
       BackendStub.await_turn()
       [{session, _}] = Registry.lookup(Loom.Agent.Registry, id)
       send(session, {:stub, [{:event, :turn_done, %{}}]})
+      _ = Agent.info(id)
+      {:ok, :started} = Agent.submit(id, "and")
+      BackendStub.await_turn()
 
+      refute_receive {:stub_relocated, _, _}, 80
+      send(session, {:stub, [{:event, :turn_done, %{}}]})
       assert_receive {:stub_relocated, ^ws, _}
       assert Agent.info(id).project_id == pid
+      # Asked once, not after every turn.
+      assert_received {:classify, _}
+      refute_receive {:classify, _}, 60
     end
 
     test "a session the user filed meanwhile stays where they put it", %{conn: conn} do
@@ -282,12 +297,13 @@ defmodule LoomWeb.ProjectControllerTest do
 
       {:ok, :started} = Agent.submit(id, "hi")
       BackendStub.await_turn()
-      :ok = Agent.interrupt(id)
+      [{session, _}] = Registry.lookup(Loom.Agent.Registry, id)
+      send(session, {:stub, [{:event, :turn_done, %{}}]})
+      assert_receive {:classify, _}
       :ok = Agent.move(id, mine)
       assert_receive {:stub_relocated, ^ws, _}
 
-      Process.sleep(60)
-      refute_received {:stub_relocated, _, _}
+      refute_receive {:stub_relocated, _, _}, 80
       assert Agent.info(id).project_id == mine
     end
 
@@ -300,7 +316,10 @@ defmodule LoomWeb.ProjectControllerTest do
 
       {:ok, :started} = Agent.submit(id, "what is 2 + 2")
       assert BackendStub.await_turn() == "what is 2 + 2"
-      refute_received {:stub_relocated, _, _}
+      [{session, _}] = Registry.lookup(Loom.Agent.Registry, id)
+      send(session, {:stub, [{:event, :turn_done, %{}}]})
+      assert_receive {:classify, _}
+      refute_receive {:stub_relocated, _, _}, 80
       assert Agent.info(id).project_id == nil
     end
 
@@ -316,6 +335,9 @@ defmodule LoomWeb.ProjectControllerTest do
 
       {:ok, :started} = Agent.submit(id, "hello")
       assert BackendStub.await_turn() == "hello"
+      [{session, _}] = Registry.lookup(Loom.Agent.Registry, id)
+      send(session, {:stub, [{:event, :turn_done, %{}}]})
+      refute_receive {:classify, _}, 60
       assert Agent.info(id).project_id == pid
     end
   end

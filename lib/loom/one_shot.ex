@@ -15,9 +15,9 @@ defmodule Loom.OneShot do
   was quietly left out of its project.
   """
 
-  @doc "The model's reply to `text` under `system`: `{:ok, reply}` or `{:error, reason}`."
-  def ask(system, text) do
-    with {:ok, %{"result" => reply}} when is_binary(reply) <- run(system, text) do
+  @doc "The model's reply to `text` under `system`: `{:ok, reply}` or `{:error, reason}`. `opts` as `run/3`."
+  def ask(system, text, opts \\ []) do
+    with {:ok, %{"result" => reply}} when is_binary(reply) <- run(system, text, opts) do
       {:ok, reply}
     else
       {:error, reason} -> {:error, reason}
