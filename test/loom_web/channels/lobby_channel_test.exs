@@ -62,6 +62,25 @@ defmodule LoomWeb.LobbyChannelTest do
     refute_push "session", _, 200
   end
 
+  test "a first join brings the transcript of the chat the page opens on", %{id: id} do
+    join = fn params ->
+      {:ok, reply, _} =
+        socket(UserSocket, nil, %{}) |> subscribe_and_join(LobbyChannel, "agents", params)
+
+      reply.opened
+    end
+
+    other = "a_lobby_other_#{System.unique_integer([:positive])}"
+    Process.sleep(5)
+    {:ok, _} = Agent.start_session(other, backend: :claude_code)
+
+    # The newest, the one asked for, one that is gone, and a rejoin.
+    assert %{meta: %{id: ^other}, events: _, last_seq: _} = join.(%{"open" => true})
+    assert %{meta: %{id: ^id}} = join.(%{"open" => id})
+    assert join.(%{"open" => "a_gone"}) == nil
+    assert join.(%{}) == nil
+  end
+
   test "an app's sessions are neither in the list nor pushed", %{id: id} do
     {:ok, _pid} = Agent.start_session("a_app_one", backend: :claude_code, kind: "app:vocab:tutor")
     {:ok, reply, _socket} = join_lobby()

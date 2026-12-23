@@ -46,6 +46,12 @@ function remember(id: string, t: Transcript) {
   }
 }
 
+/** A transcript that came with the lobby's first join, for the chat it opens on. */
+export function seedTranscript(snapshot: Snapshot) {
+  const id = snapshot.meta.id
+  if (!cache.has(id)) cache.set(id, applySnapshot(snapshot, emptyTranscript))
+}
+
 // How long a message may go unanswered before it is shown as not got through.
 // Longer than phoenix.js's 10 s: on a weak connection a slow ack is common,
 // and a message marked failed that then arrives only looks broken.
