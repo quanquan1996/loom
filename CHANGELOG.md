@@ -18,6 +18,9 @@ that ran live. Format after [Keep a Changelog](https://keepachangelog.com/).
 ## [Unreleased]
 
 ### Changed
+- **New chats are filed after the first reply, not on the first message
+  alone**, by a better model, so a customer's name is no longer taken for an
+  app. The line that says where a chat went has a **Change** button.
 - **No more slash commands.** Compacting the context is a button in the chat's
   ••• menu; scheduled jobs are on the Tasks page. `/reload` is gone:
   `bin/loom rpc 'Loom.Agent.reload_backends()'`.

@@ -181,15 +181,18 @@ standing instructions, like ChatGPT's projects.
   Claude Code ignores `--append-system-prompt` on `--resume` (measured,
   2.1.312) — so a move or an edit goes ahead of the next message the backend
   gets instead, once, marked as Loom's and not shown.
-- **New sessions are filed.** A session's first message, outside any project
-  while projects exist, starts its turn at once and is also handed to
-  `Loom.Projects.Classifier`: one `claude -p` on haiku, without tools,
-  settings or persistence, asked for a project id or `NONE` (a few seconds).
-  Waiting for it before the first turn looked like a hang on a phone, so it
-  no longer does: a match is kept and the session moves when the turn ends,
-  like a move by hand, the next message carrying the notice. A session the
+- **New sessions are filed.** When the first turn of a session outside any
+  project ends, while projects exist, the user's message and the agent's reply
+  go to `Loom.Projects.Classifier`: one `claude -p` on sonnet, without tools,
+  settings or persistence, asked for a project id or `NONE` (a second or two).
+  After the turn, because the reply says what the message alone does not (whose
+  name that was), and because waiting before it looked like a hang. A match
+  moves the session like a move by hand, the next message carrying the notice;
+  if the user has written again by then, when that turn ends. A session the
   user filed meanwhile stays put. The transcript says so (`project_moved`,
-  `auto: true`), and the session menu moves it back.
+  `auto: true`) with a **Change** button, which picks another project. The
+  project's instructions (their first 300 characters) are what tells the
+  projects apart, so say there what belongs in it, and what does not.
 - **The sidebar lists overlap.** Each project lists its sessions, and the
   session list holds every session, pinned ones first (`pinned` on `PATCH`).
 - **Deleting a project deletes its sessions and its workspace.**

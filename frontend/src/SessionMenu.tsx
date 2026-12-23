@@ -1,5 +1,5 @@
 import { Archive, ArchiveRestore, Check, ChevronLeft, ChevronRight, CornerDownRight, Folder, FolderInput, FolderMinus, Pencil, Pin, PinOff, Trash2 } from "lucide-react"
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { isArchived, isBusyStatus, type AgentBackend, type AgentInfo, type Project } from "./api"
 import { BackendIcon } from "./BackendIcon"
@@ -49,40 +49,6 @@ export function SessionMenu({
   const [view, setView] = useState<"main" | "move" | "continue">("main")
   const offered = useOffered(session.backend)
   const [error, setError] = useState<string | null>(null)
-  const ref = useRef<HTMLDivElement>(null)
-  const [place, setPlace] = useState<{ top: number; left: number } | null>(null)
-
-  // Below the button, right edges lined up; above it when there is no room.
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const { width, height } = el.getBoundingClientRect()
-    const below = anchor.bottom + 4
-    const top = below + height > window.innerHeight - 8 ? Math.max(8, anchor.top - 4 - height) : below
-    const left = Math.min(Math.max(8, anchor.right - width), window.innerWidth - width - 8)
-    setPlace({ top, left })
-  }, [anchor, view])
-
-  useEffect(() => {
-    // Not the `…` it opened from, whose click closes it on its own.
-    const away = (e: MouseEvent) => {
-      if (ref.current?.contains(e.target as Node)) return
-      if ((e.target as Element | null)?.closest?.(".session-more")) return
-      onClose()
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return
-      e.stopPropagation()
-      onClose()
-    }
-    document.addEventListener("mousedown", away)
-    window.addEventListener("keydown", onKey, true)
-    return () => {
-      document.removeEventListener("mousedown", away)
-      window.removeEventListener("keydown", onKey, true)
-    }
-  }, [onClose])
-
   const run = async (action: () => Promise<void>) => {
     try {
       await action()
@@ -96,13 +62,8 @@ export function SessionMenu({
   const current = projects.find((p) => p.id === session.project_id) ?? null
   const archived = isArchived(session)
 
-  return createPortal(
-    <div
-      ref={ref}
-      className="session-menu"
-      role="menu"
-      style={place ? { top: place.top, left: place.left } : { visibility: "hidden" }}
-    >
+  return (
+    <Popup anchor={anchor} view={view} onClose={onClose}>
       {view === "main" ? (
         <>
           {/* First: in Working it is what the menu is opened for most. */}
@@ -186,32 +147,141 @@ export function SessionMenu({
             <ChevronLeft /> {t("Move to project")}
           </button>
           <div className="session-menu-sep" />
-          {projects.length === 0 && <div className="session-menu-note">{t("No projects yet.")}</div>}
-          {projects.map((p) => (
-            <button
-              key={p.id}
-              role="menuitem"
-              disabled={p.id === current?.id}
-              onClick={() => run(() => onMove(p.id))}
-            >
-              <Folder /> <span className="session-menu-label">{p.name}</span>
-              {p.id === current?.id && <Check className="session-menu-more" />}
-            </button>
-          ))}
-          {current && (
-            <>
-              <div className="session-menu-sep" />
-              <button role="menuitem" onClick={() => run(() => onMove(null))}>
-                <FolderMinus /> {t("Remove from {name}", { name: current.name })}
-              </button>
-            </>
-          )}
-          <div className="session-menu-note">
-            {t("It carries on in the project's workspace; files it already made stay where they are.")}
-          </div>
+          <MoveList session={session} projects={projects} onMove={(id) => void run(() => onMove(id))} />
         </>
       )}
       {error && <div className="session-menu-note failed">{error}</div>}
+    </Popup>
+  )
+}
+
+/**
+ * Only the list of projects, for a session Loom filed in the wrong one: from
+ * the line in its chat that says so.
+ */
+export function MoveMenu({
+  session,
+  busy,
+  projects,
+  anchor,
+  onMove,
+  onClose,
+}: {
+  session: AgentInfo
+  busy: boolean
+  projects: Project[]
+  anchor: DOMRect
+  onMove: (projectId: string | null) => Promise<void>
+  onClose: () => void
+}) {
+  const [error, setError] = useState<string | null>(null)
+  const move = (projectId: string | null) =>
+    onMove(projectId).then(onClose, (e: unknown) => setError((e as Error).message))
+  return (
+    <Popup anchor={anchor} onClose={onClose}>
+      <MoveList session={session} projects={projects} busy={busy} onMove={(id) => void move(id)} />
+      {error && <div className="session-menu-note failed">{error}</div>}
+    </Popup>
+  )
+}
+
+/** Where a session can go: every project, and out of the one it is in. */
+function MoveList({
+  session,
+  projects,
+  busy = false,
+  onMove,
+}: {
+  session: AgentInfo
+  projects: Project[]
+  busy?: boolean
+  onMove: (projectId: string | null) => void
+}) {
+  const current = projects.find((p) => p.id === session.project_id) ?? null
+  return (
+    <>
+      {projects.length === 0 && <div className="session-menu-note">{t("No projects yet.")}</div>}
+      {projects.map((p) => (
+        <button
+          key={p.id}
+          role="menuitem"
+          disabled={busy || p.id === current?.id}
+          onClick={() => onMove(p.id)}
+        >
+          <Folder /> <span className="session-menu-label">{p.name}</span>
+          {p.id === current?.id && <Check className="session-menu-more" />}
+        </button>
+      ))}
+      {current && (
+        <>
+          <div className="session-menu-sep" />
+          <button role="menuitem" disabled={busy} onClick={() => onMove(null)}>
+            <FolderMinus /> {t("Remove from {name}", { name: current.name })}
+          </button>
+        </>
+      )}
+      <div className="session-menu-note">
+        {busy ? t("Wait for the turn to end") : t("It carries on in the project's workspace; files it already made stay where they are.")}
+      </div>
+    </>
+  )
+}
+
+/** The menu's box: in a portal, by the button it opened from, gone on Esc or a click elsewhere. */
+function Popup({
+  anchor,
+  view,
+  onClose,
+  children,
+}: {
+  anchor: DOMRect
+  // What it shows, when that changes its size: it is placed again.
+  view?: string
+  onClose: () => void
+  children: ReactNode
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [place, setPlace] = useState<{ top: number; left: number } | null>(null)
+
+  // Below the button, right edges lined up; above it when there is no room.
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const { width, height } = el.getBoundingClientRect()
+    const below = anchor.bottom + 4
+    const top = below + height > window.innerHeight - 8 ? Math.max(8, anchor.top - 4 - height) : below
+    const left = Math.min(Math.max(8, anchor.right - width), window.innerWidth - width - 8)
+    setPlace({ top, left })
+  }, [anchor, view])
+
+  useEffect(() => {
+    // Not the `…` it opened from, whose click closes it on its own.
+    const away = (e: MouseEvent) => {
+      if (ref.current?.contains(e.target as Node)) return
+      if ((e.target as Element | null)?.closest?.(".session-more")) return
+      onClose()
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return
+      e.stopPropagation()
+      onClose()
+    }
+    document.addEventListener("mousedown", away)
+    window.addEventListener("keydown", onKey, true)
+    return () => {
+      document.removeEventListener("mousedown", away)
+      window.removeEventListener("keydown", onKey, true)
+    }
+  }, [onClose])
+
+  return createPortal(
+    <div
+      ref={ref}
+      className="session-menu"
+      role="menu"
+      style={place ? { top: place.top, left: place.left } : { visibility: "hidden" }}
+    >
+      {children}
     </div>,
     document.body,
   )

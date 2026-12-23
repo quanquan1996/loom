@@ -404,7 +404,8 @@ export type TimelineItem =
   | { key: string; kind: "outputs"; files: OutputFile[]; more: number }
   // `aside`: about the session, not part of the conversation (where it was
   // filed), so it does not end the replies offered before it.
-  | { key: string; kind: "notice"; text: string; aside?: boolean }
+  // `refile`: Loom chose the project, and a button here picks another.
+  | { key: string; kind: "notice"; text: string; aside?: boolean; refile?: boolean }
   | { key: string; kind: "retry"; text: string }
   // The scheduled jobs, listed by the `/cron` there once was: old transcripts.
   | { key: string; kind: "cron"; jobs: CronJob[] }
@@ -528,7 +529,9 @@ export function buildTimeline(t: Transcript): TimelineItem[] {
           : p.auto
             ? tr("Loom filed this session under {name}", { name })
             : tr("Moved to {name}", { name })
-        items.push({ key, kind: "notice", text, aside: true })
+        // Moved again since: only where it is now can be changed.
+        for (const item of items) if (item.kind === "notice") delete item.refile
+        items.push({ key, kind: "notice", text, aside: true, ...(name && p.auto ? { refile: true } : {}) })
         break
       }
 

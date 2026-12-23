@@ -73,6 +73,7 @@ import { formatBytes } from "./format"
 import { isComposing } from "./ime"
 import { Markdown, MessageCopy, OutputLink } from "./markdown"
 import { ShareView } from "./Share"
+import { MoveMenu } from "./SessionMenu"
 import { useNarrow } from "./useNarrow"
 import { useAgent } from "./useAgent"
 import { useDraft } from "./useDraft"
@@ -96,6 +97,7 @@ import {
   type AgentFile,
   type AgentInfo,
   type Notice,
+  type Project,
   type OutputFile,
   isOwnChat,
   isBusyStatus,
@@ -143,6 +145,9 @@ type Props = {
   incognito?: { pinned: boolean; onPin: (pinned: boolean) => void; onKeep: () => void }
   // The project it is in: "‹ name" before the title goes back to its page.
   project?: { name: string; onOpen: () => void }
+  // Where it can be moved, and the move: for the line that says Loom filed it.
+  projects?: Project[]
+  onMove?: (projectId: string | null) => Promise<void>
   // On a phone with sessions in Working: the line under the composer that
   // opens the switcher (Switcher.tsx).
   onSwitch?: () => void
@@ -186,6 +191,8 @@ export function Chat({
   onContinue,
   incognito,
   project,
+  projects,
+  onMove,
   onSwitch,
   recent,
   onOpenSession,
@@ -253,6 +260,10 @@ export function Chat({
     },
     [session.id, onOpenCanvas],
   )
+
+  // Where the list of projects opened from, while it is open.
+  const [refileAt, setRefileAt] = useState<DOMRect | null>(null)
+  const closeRefile = useCallback(() => setRefileAt(null), [])
 
   const attachments = useAttachments(session.id)
   // Dropping is accepted anywhere in the conversation, not just on the
@@ -415,6 +426,7 @@ export function Chat({
       <OpenCanvas.Provider value={onOpenCanvas}>
       <OpenSession.Provider value={onOpenSession}>
         <Unsent.Provider value={unsent}>
+        <Refile.Provider value={onMove ? setRefileAt : null}>
         <OutputLink.Provider value={renderOutput}>
           <Timeline
             items={items}
@@ -466,7 +478,18 @@ export function Chat({
             }
           />
         </OutputLink.Provider>
+        </Refile.Provider>
         </Unsent.Provider>
+        {refileAt && onMove && (
+          <MoveMenu
+            session={session}
+            busy={busy}
+            projects={projects ?? []}
+            anchor={refileAt}
+            onMove={onMove}
+            onClose={closeRefile}
+          />
+        )}
 
         {sharing && (
           <ShareView
@@ -1248,6 +1271,20 @@ function EarlierDays({ ids, currentAt, open }: { ids: string[]; currentAt: numbe
   )
 }
 
+/** Opens the list of projects at the button; null where there is none to open. */
+const Refile = createContext<((anchor: DOMRect) => void) | null>(null)
+
+/** Beside "Loom filed this session under …": one tap to say it belongs elsewhere. */
+function RefileButton() {
+  const open = useContext(Refile)
+  if (!open) return null
+  return (
+    <button type="button" className="notice-refile" onClick={(e) => open(e.currentTarget.getBoundingClientRect())}>
+      {t("Change")}
+    </button>
+  )
+}
+
 type ItemProps = {
   item: TimelineItem
   sessionId: string
@@ -1370,7 +1407,12 @@ function ItemView({ item, sessionId, onAnswer, nested }: ItemProps) {
       return <div className="error">{item.text}</div>
 
     case "notice":
-      return <div className="notice">{item.text}</div>
+      return (
+        <div className="notice">
+          {item.text}
+          {item.refile && <RefileButton />}
+        </div>
+      )
     case "retry":
       return <div className="notice retry">{item.text}</div>
 

@@ -1059,6 +1059,8 @@ function App() {
               key={active.id}
               session={active}
               {...chatProps}
+              projects={projects}
+              onMove={(projectId) => change(active.id, { project_id: projectId })}
               onSeen={(seq) => updateAgent(active.id, { seen_seq: seq }).then(upsert, () => {})}
               incognito={
                 active.kind === "incognito"
