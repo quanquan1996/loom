@@ -6,7 +6,7 @@
 Claude Code, Codex and Kiro on your own server, from any browser or phone,
 with your own machines one command away.
 
-[![Version](https://img.shields.io/badge/version-0.4.0-black)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.9.0-black)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-black)](LICENSE)
 [![Elixir](https://img.shields.io/badge/Elixir-Phoenix-4B275F)](mix.exs)
 [![React](https://img.shields.io/badge/React-Vite-149ECA)](frontend/)
@@ -69,7 +69,7 @@ commits on top. It does not track upstream.
 | Agent backends | Claude Code, Codex | **+ Kiro CLI** (ACP), with Claude Code's MCP servers and skills carried over |
 | Model choice | Per backend | **Per session**, from the chat header; each turn labelled with the model that answered; fallback model on overload |
 | Restarts | Sessions restored from disk | **Turns in flight carry on** through a restart or crash and are taken back after it |
-| Interface | Dark theme | ChatGPT look, phone theme measured from ChatGPT iOS, glass header and composer, light/dark, text size per area |
+| Interface | Dark theme | ChatGPT look, phone theme measured from ChatGPT iOS, glass header and composer, light/dark, text size per area, **English and Chinese** |
 | Session list | One list | Recents, **Pinned**, **Working** (last hour, swipeable cards with a recap), resizable sidebar |
 | Projects | — | Sessions grouped around a **shared workspace and instructions**; a project page with Files and Sessions |
 | Session kinds | Normal | **Incognito** (sandboxed, auto-deleted after 30 days), **Continue in new chat** (fork or read), classifier-stopped sessions set aside |
@@ -81,7 +81,7 @@ commits on top. It does not track upstream.
 | Meetings | — | **Meeting mode**: live transcript in the browser or on the server (mic + shared screen), hints every ~30 s, minutes at the end, hotwords the agent learns |
 | Home | — | **loom-home**: an MQTT broker in `loom-node` and a voice server for xiaozhi-protocol robots that control home devices by speech |
 | Housekeeping | — | `loom-tidy` / `loom-retitle`: retitle, archive, merge sessions, on a schedule |
-| Devices (`loom-node`) | macOS, Linux, WSL | **+ native Windows, + Android** (one APK, screen control), a **Screen pane** (H.264, laptop mode, display picker) and VNC, **P2P** direct channels and tunnels, self-uninstall on removal, install-code brute-force lock |
+| Devices (`loom-node`) | macOS, Linux, WSL | **+ native Windows, + Android** (one APK, screen control), a **Screen pane** (H.264, laptop mode, display picker, files dropped in, a window of its own) and VNC, a **Wake** button, **P2P** direct channels and tunnels, self-uninstall on removal, install-code brute-force lock |
 | Apps | — | **Your own web apps** under `/apps/<id>/`: Loom's agents, data in a project folder, schedules, reminders in the bell, offline on a phone |
 | Voice | — | **Voice chat** with Antigravity, live captions |
 | Browser | Desktop window | + a **phone-shaped** window and stream |
@@ -117,11 +117,11 @@ See the [changelog](CHANGELOG.md) for what came in which version.
   page each, and the picks come back as numbered lines.
 - **Nothing gets lost.** Each session's draft is kept on the device and on the
   server, so it follows you between devices. A message that does not get
-  through stays with a red "!" to resend. Attachments upload on send, all at
+  through is sent again on reconnecting, or stays with a red "!" to resend. Attachments upload on send, all at
   once: the message goes whole or not at all.
 - **One-tap copy**: tap inline code, or the copy button under any message.
 - A ChatGPT look, glass header and composer, light and dark themes, text size
-  per area, an unread mark, and an iOS home-screen app that keeps clear of
+  per area, an interface in English or Chinese, an unread mark, and an iOS home-screen app that keeps clear of
   iOS's top blur.
 
 ### Organising sessions
@@ -231,7 +231,10 @@ phone, and agents in any session can work on that machine as you.
   that draws a MacBook's keyboard and trackpad under the picture, and a choice
   of display, including one made to fit the pane; or the **VNC pane** for a
   Mac's Screen Sharing or a VNC server. Only ports the device allows, only on
-  its loopback, off after 30 idle minutes.
+  its loopback, off after 30 idle minutes. Drop files on the picture or paste
+  one into it, pop it out into its own window; it reconnects by itself.
+- **Wake**: a button for an offline device, running the command you put in
+  `~/.loom/wake.json`.
 - **P2P**: with it on in Settings, panes go straight to the device over WebRTC
   and fall back to loom's relay; **P2P tunnels** join a port on one device to
   a port on another, an hour at a time.

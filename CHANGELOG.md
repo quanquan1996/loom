@@ -7,6 +7,7 @@ that ran live. Format after [Keep a Changelog](https://keepachangelog.com/).
 
 | Version | Date | Theme |
 | --- | --- | --- |
+| [0.9.0](#090--2026-12-23) | 2026-12-23 | Interface in Chinese, device screens that take files and reconnect, a Wake button, sturdier sending |
 | [0.8.0](#080--2026-12-12) | 2026-12-12 | Apps, a device's screen in a pane (H.264, laptop mode), P2P, voice chat with agy, meeting transcription on the server |
 | [0.7.0](#070--2026-11-21) | 2026-11-21 | Six agents with switches, terminals on your devices, passkey sign-in, a bell that acts, large attachments |
 | [0.6.0](#060--2026-11-04) | 2026-11-04 | Reference a chat, share as an image, titles that keep up, a session per bell notice, security fixes |
@@ -18,13 +19,61 @@ that ran live. Format after [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.9.0] – 2026-12-23
+
+### Added
+- **The interface in Chinese.** Settings → Language: Auto (the browser's),
+  English or 中文, per device. What the server sends — notices, errors, an
+  agent's own words — stays as it was written.
+- **A device's screen, further.**
+  - **A window of its own**: a button on the pane pops the screen out.
+  - **Files and pictures**: drop files on the picture and they land in the
+    device's Downloads (up to 100 MB each); paste a picture and it goes to the
+    device's clipboard and is pasted there. In the Screen and the VNC pane,
+    with no `loom-node` upgrade.
+  - **It comes back by itself** after Loom restarts or a line drops: tried
+    again for 15 minutes, and at once when the network or the page returns, with
+    the last picture dimmed meanwhile. One switched off, by hand or after 30
+    idle minutes, waits for a click.
+- **Wake.** An offline device with a command in `~/.loom/wake.json` has a
+  **Wake** button under Devices. The command is yours, usually a magic packet
+  sent from another device on the same LAN.
+- **Pull to reload on the phone.** Three pulls up past the chat's end, or down
+  past the sidebar's top, offer Reload and Hard reload, for a home-screen app
+  stuck on an old version.
+- **Two Looms on one computer account.** `LOOM_NODE_PROFILE=NAME` gives a second
+  Loom's `loom-node` its own binary, config and service, so installing or
+  removing one leaves the other alone.
+- **Apps.**
+  - **App keys** (`loom-app token`): a key for a device that feeds one app. It
+    reaches that app's files and reminders and nothing else.
+  - `loom.notify` with a `priority` posts a notice in the bell, under the
+    bell's own rules, instead of a reminder.
+  - An app follows Loom's light or dark appearance (`loom.theme`,
+    `<html data-theme>`).
+
 ### Changed
 - **No more slash commands.** Compacting the context is a button in the chat's
   ••• menu; scheduled jobs are on the Tasks page. `/reload` is gone:
   `bin/loom rpc 'Loom.Agent.reload_backends()'`.
+- **A new chat starts sooner**: its first turn no longer waits to be filed under
+  a project; that happens alongside, and the chat moves when the turn ends.
+- **Meetings on the server** tell voices apart inside one sentence too, so a
+  quick question and answer are two lines with two speakers.
+- **At home, over IPv4 or IPv6**: a phone on the home Wi-Fi is recognised even
+  when the devices there connected over the other one.
+- `rel/deploy.sh` no longer restarts Loom by itself; ship with `rel/ship.sh`.
+- The README opens with a 60-second demo video.
 
 ### Fixed
-- Compacting did nothing when Loom had a note to put ahead of the message.
+- **Messages on a bad connection**: one sent into a dead connection is noticed
+  after 3 s and sent again on reconnecting, not left until a 20 s timeout; one
+  still on its way survives iOS closing the page.
+- Compacting did nothing when Loom had a note to put ahead of the message, and
+  with an ACP agent the context could seem to grow after it.
+- A still or P2P screen was cut after about two minutes behind Cloudflare.
+- Suggested replies vanished when the chat was filed under a project.
+- After a restart the sidebar could list every session under Recents.
 
 ## [0.8.0] – 2026-12-12
 
