@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from "react"
 import RFB from "@novnc/novnc"
 import { AppWindow, ArrowRightToLine, ChevronLeft, CornerDownLeft, Delete, Gauge, Keyboard, Maximize, Minimize, RefreshCw, Send, X, ZoomIn, ZoomOut } from "lucide-react"
 import { fetchCreds, popOut } from "./popOut"
-import { getToken } from "./api"
+import { forwardOn, getToken } from "./api"
 import { t } from "./i18n"
 import { reportVia, type Via } from "./deviceVia"
 import { p2pOn, refreshP2p, subscribeP2p } from "./p2p"
-import { openDevice, within, RETRY_MS, type DeviceLink } from "./deviceLink"
+import { goodbye, openDevice, openRelay, rejoiner, within, RETRY_MS, SWITCHED_OFF, type DeviceLink } from "./deviceLink"
 import { clipboardImage, pastedImage, useDeviceFiles } from "./deviceFiles"
 
 /**
@@ -112,7 +112,6 @@ export function Browser({
   onClose,
   device,
   solo = false,
-  reconnect,
 }: {
   narrow: boolean
   maximized: boolean
@@ -122,16 +121,19 @@ export function Browser({
   // In a window of its own (DeviceWindow.tsx): no pop-out, maximize or close
   // buttons; the window has its own.
   solo?: boolean
-  // Before connecting again: switch the device's forwarding back on.
-  reconnect?: () => Promise<void>
 }) {
   const screen = useRef<HTMLDivElement>(null)
   const rfb = useRef<RFB | null>(null)
   const files = useDeviceFiles(device ?? { id: "", name: "" })
   const pasteImage = useRef(files.pasteImage)
   pasteImage.current = files.pasteImage
-  const [state, setState] = useState<"connecting" | "connected" | "closed">("connecting")
+  const [state, setState] = useState<"connecting" | "connected" | "again" | "closed">("connecting")
   const [attempt, setAttempt] = useState(0)
+  // By hand: a device's forwarding switched back on first, as it may have lapsed.
+  const again = () =>
+    void (device ? forwardOn(device.id, device.port ?? 5900).catch(() => {}) : Promise.resolve()).then(() =>
+      setAttempt((n) => n + 1),
+    )
   // Fit the whole screen in the pane, or show it at 1:1 and pan by dragging.
   const [fit, setFit] = useState(true)
   // Smooth: coarser JPEG and harder compression, about half the bytes for a
@@ -178,6 +180,10 @@ export function Browser({
     let link: DeviceLink | null = null
     let gone = false
     let touched = 0
+    // It was shown at some point: losing it is worth trying again for.
+    let seen = false
+    // Waiting on the user for a login, or turned down: theirs to try again.
+    let theirs = false
     let retry: number | undefined
     let tries = 0
     // Peer to peer, loom doesn't see the user's keys: tell it they're at work.
@@ -249,6 +255,20 @@ export function Browser({
       l?.pc?.close()
     }
 
+    // A device's screen went (loom restarting, its line or this one down):
+    // get it back. Not when it was switched off, waits for a login, or never
+    // showed and says why.
+    const lost = (reason: string) => {
+      if (gone) return
+      setVia(null)
+      if (rejoin && !theirs && reason !== SWITCHED_OFF && (seen || !reason)) {
+        setState("again")
+        return rejoin.lost()
+      }
+      if (reason && !theirs) setWhy(reason === SWITCHED_OFF ? t("Unused for a while, or switched off. Click the picture to connect again.") : reason)
+      setState("closed")
+    }
+
     // `behind`: moving a screen already shown to a new channel (relayed to
     // direct). The new connection logs in out of sight under the old one,
     // which stays on screen and in use until the new one is ready: no blank,
@@ -270,6 +290,9 @@ export function Browser({
       // A replaced connection's goodbye arrives after its successor started.
       c.addEventListener("connect", () => {
         if (rfb.current !== c) return
+        seen = true
+        theirs = false
+        rejoin?.made()
         setState("connected")
         setAsked(null)
         setWhy(null)
@@ -282,7 +305,7 @@ export function Browser({
           drop(behind!)
         }, 300)
       })
-      c.addEventListener("disconnect", (e) => {
+      c.addEventListener("disconnect", async () => {
         if (rfb.current !== c) return
         if (hidden && hidden.style.visibility === "hidden" && old) {
           // Failed out of sight: back to the old connection, still shown.
@@ -295,12 +318,12 @@ export function Browser({
           later()
           return
         }
-        const wasDirect = link?.via === "direct"
-        drop(link)
+        const l = link
+        const reason = l ? await goodbye(l) : ""
+        drop(l)
+        if (gone || rfb.current !== c || link !== l) return
         link = null
-        // A direct channel lost with the network: connect again, straight away.
-        if (wasDirect && !(e as CustomEvent<{ clean: boolean }>).detail.clean && !gone) connect()
-        else setState("closed")
+        lost(reason)
       })
       c.addEventListener("credentialsrequired", (e) => {
         const types = (e as CustomEvent<{ types: string[] }>).detail.types
@@ -308,12 +331,14 @@ export function Browser({
           if (rfb.current !== c) return
           // Moving to a direct channel, or back after a drop: log in as before.
           if (creds.current) return c.sendCredentials(creds.current)
+          theirs = true
           setAsked(types)
         })
       })
       c.addEventListener("securityfailure", (e) => {
         if (rfb.current !== c) return
         creds.current = null
+        theirs = true
         const detail = (e as CustomEvent<{ reason?: string }>).detail
         setWhy(detail.reason || t("wrong name or password"))
       })
@@ -366,17 +391,12 @@ export function Browser({
     })
 
     const connect = () => {
-      setState("connecting")
       setVia(null)
       if (!device) return start(url)
-      const relayed = (): DeviceLink => {
-        const ws = new WebSocket(url)
-        return { chan: ws, ws, via: "relay" }
-      }
       // Settings' switch, as it is now: another tab may have turned it on.
       const opening = within(1500, refreshP2p())
         .catch(() => {})
-        .then(() => (p2pOn() ? openDevice(url) : relayed()))
+        .then(() => (p2pOn() ? openDevice(url) : openRelay(url)))
       opening.then(
         (l) => {
           if (gone || !l) return drop(l)
@@ -387,14 +407,23 @@ export function Browser({
           start(l.chan)
           later()
         },
-        () => !gone && setState("closed"),
+        () => lost(""),
       )
     }
+    const rejoin = device
+      ? rejoiner(device, connect, () => {
+          setWhy(t("Couldn't get the screen back"))
+          setState("closed")
+        })
+      : null
+    setState("connecting")
+    setWhy(null)
     connect()
 
     return () => {
       gone = true
       clearTimeout(retry)
+      rejoin?.stop()
       window.removeEventListener("online", online)
       unsubscribe()
       el.removeEventListener("pointerdown", touch, true)
@@ -410,6 +439,14 @@ export function Browser({
     // to it: turning the phone (which crosses `narrow`) only rescales, rather
     // than reconnecting and asking for the password again.
   }, [attempt, device ? device.id : narrow])
+
+  // A device's screen closed for good: a click on it asks for it back.
+  useEffect(() => {
+    const el = screen.current
+    if (!el || !device || state !== "closed") return
+    el.addEventListener("pointerdown", again, { once: true })
+    return () => el.removeEventListener("pointerdown", again)
+  }, [state, device?.id])
 
   // A phone turned on its side wants a window of the other shape. The screen's
   // orientation, not the pane's: the keyboard coming up squashes the pane
@@ -486,13 +523,13 @@ export function Browser({
           )}
           {state !== "connected" && (
             <span className="browser-state">
-              {state === "closed" ? t("disconnected") : asked ? t("password needed") : t("connecting…")}
+              {state === "closed" ? t("disconnected") : state === "again" ? t("reconnecting…") : asked ? t("password needed") : t("connecting…")}
             </span>
           )}
         </span>
         <span className="pane-actions">
           {state === "closed" && (
-            <button className="pane-btn" onClick={() => void (reconnect?.() ?? Promise.resolve()).then(() => setAttempt((n) => n + 1))} title={t("Connect again")}>
+            <button className="pane-btn" onClick={again} title={t("Connect again")}>
               <RefreshCw />
             </button>
           )}
@@ -623,7 +660,7 @@ export function Browser({
           <div className="vnc-login">
             <div className="vnc-login-title">{t("Not connected")}</div>
             <div className="vnc-login-hint">{why}</div>
-            <button className="vnc-login-go" onClick={() => setAttempt((n) => n + 1)}>
+            <button className="vnc-login-go" onClick={again}>
               {t("Try again")}
             </button>
           </div>

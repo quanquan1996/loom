@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react"
 import { AppWindow, ArrowRightToLine, ChevronLeft, CornerDownLeft, Delete, Expand, Keyboard, Laptop, Maximize, Monitor, Minimize, RefreshCw, Send, Shrink, X } from "lucide-react"
-import { getToken } from "./api"
+import { forwardOn, getToken } from "./api"
 import { t } from "./i18n"
 import type { DesktopTarget } from "./Browser"
-import { lineKind, openDevice, within, RETRY_MS, type DeviceLink } from "./deviceLink"
+import { goodbye, lineKind, openDevice, openRelay, rejoiner, within, RETRY_MS, SWITCHED_OFF, type DeviceLink } from "./deviceLink"
 import { clipboardImage, pastedImage, useDeviceFiles } from "./deviceFiles"
 import { reportVia, type Via } from "./deviceVia"
 import { ScreenKeys } from "./ScreenKeys"
@@ -76,7 +76,6 @@ export function Screen({
   onToggleMaximized,
   onClose,
   solo = false,
-  reconnect,
 }: {
   device: DesktopTarget
   narrow: boolean
@@ -86,17 +85,20 @@ export function Screen({
   // In a window of its own (DeviceWindow.tsx): no pop-out, maximize or close
   // buttons; the window has its own.
   solo?: boolean
-  // Before connecting again: switch the device's forwarding back on.
-  reconnect?: () => Promise<void>
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
-  const [state, setState] = useState<"connecting" | "connected" | "closed">("connecting")
+  const [state, setState] = useState<"connecting" | "connected" | "again" | "closed">("connecting")
   const [error, setError] = useState<string | null>(null)
   const [stats, setStats] = useState<{ fps: number; mbps: number } | null>(null)
   const [via, setVia] = useState<Via | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [typing, setTyping] = useState(false)
   const [text, setText] = useState("")
+  // By hand: the forwarding switched back on first, as it may have lapsed.
+  const again = () =>
+    void forwardOn(device.id, device.port ?? 5900)
+      .catch(() => {})
+      .then(() => setAttempt((n) => n + 1))
   const send = useRef<(type: number, body?: object) => void>(() => {})
   const [laptop, setLaptop] = useState(() => localStorage.getItem(LAPTOP_KEY) === "1")
   // From the button in the corner: the head gone, so the picture starts at
@@ -145,6 +147,8 @@ export function Screen({
     let retry: number | undefined
     let tries = 0
     let touched = 0
+    // A picture came at some point: losing it is worth trying again for.
+    let seen = false
     setState("connecting")
     setError(null)
     setStats(null)
@@ -206,6 +210,8 @@ export function Screen({
         const key = (body[0] & 1) === 1
         if (decoder!.state !== "configured" || (needKey && !key)) return
         needKey = false
+        seen = true
+        rejoin.made()
         const pts = Number(new DataView(body.buffer, body.byteOffset + 1, 8).getBigInt64(0))
         decoder!.decode(new EncodedVideoChunk({ type: key ? "key" : "delta", timestamp: pts, data: body.subarray(9) }))
         setError(null)
@@ -240,6 +246,21 @@ export function Screen({
     const drop = (l: DeviceLink | null) => {
       l?.ws.close()
       l?.pc?.close()
+    }
+
+    // The screen went (loom restarting, the device's line or this one down):
+    // get it back, the last picture left standing meanwhile. Unless it was
+    // switched off, or the device never showed one and says why.
+    const lost = (reason: string) => {
+      if (gone) return
+      setVia(null)
+      if (reason !== SWITCHED_OFF && (seen || !reason)) {
+        setError(null)
+        setState("again")
+        return rejoin.lost()
+      }
+      setError(reason === SWITCHED_OFF ? t("Unused for a while, or switched off. Click the picture to connect again.") : reason)
+      setState("closed")
     }
 
     // The screen on this link from now on: a first one, or a direct one found
@@ -283,20 +304,18 @@ export function Screen({
         const data = (e as MessageEvent).data
         if (channel === ch && typeof data !== "string") onData(new Uint8Array(data as ArrayBuffer))
       })
-      const ended = (reason: string) => {
+      const ended = async () => {
         if (gone || channel !== ch) return
-        const wasDirect = l.via === "direct"
         channel = null
+        const reason = await goodbye(l)
         drop(l)
+        if (gone || link !== l) return
         link = null
-        // A direct channel lost with the network: connect again, straight away.
-        if (wasDirect && !reason) return connect()
-        if (reason) setError(reason)
-        setState("closed")
+        lost(reason)
       }
-      ch.addEventListener("close", (e) => ended((e as CloseEvent).reason ?? ""))
+      ch.addEventListener("close", () => void ended())
       // The switch going off closes the socket; a direct channel goes with it.
-      if (l.via === "direct") l.ws.addEventListener("close", (e) => ended(e.reason || "closed"))
+      if (l.via === "direct") l.ws.addEventListener("close", () => void ended())
     }
 
     // Relayed with P2P on: try again in the background, and move over when a
@@ -333,24 +352,23 @@ export function Screen({
     })
 
     const connect = () => {
-      setState("connecting")
       setVia(null)
-      const relayed = (): DeviceLink => {
-        const ws = new WebSocket(url)
-        return { chan: ws, ws, via: "relay" }
-      }
       within(1500, refreshP2p())
         .catch(() => {})
-        .then(() => (p2pOn() ? openDevice(url) : relayed()))
+        .then(() => (p2pOn() ? openDevice(url) : openRelay(url)))
         .then(
           (l) => {
             if (gone || !l) return drop(l)
             attach(l)
             later()
           },
-          () => !gone && setState("closed"),
+          () => lost(""),
         )
     }
+    const rejoin = rejoiner(device, connect, () => {
+      setError(t("Couldn't get the screen back"))
+      setState("closed")
+    })
     connect()
 
     const timer = setInterval(() => {
@@ -363,6 +381,7 @@ export function Screen({
       gone = true
       clearInterval(timer)
       clearTimeout(retry)
+      rejoin.stop()
       window.removeEventListener("online", online)
       unsubscribe()
       send.current = () => {}
@@ -372,6 +391,14 @@ export function Screen({
       if (decoder && decoder.state !== "closed") decoder.close()
     }
   }, [attempt, device.id])
+
+  // Closed for good: a click on the picture asks for it back.
+  useEffect(() => {
+    const el = canvas.current
+    if (!el || state !== "closed") return
+    el.addEventListener("pointerdown", again, { once: true })
+    return () => el.removeEventListener("pointerdown", again)
+  }, [state, device.id])
 
   useEffect(() => {
     const el = canvas.current
@@ -765,12 +792,12 @@ export function Screen({
             </span>
           )}
           {state !== "connected" && (
-            <span className="browser-state">{state === "closed" ? t("disconnected") : t("connecting…")}</span>
+            <span className="browser-state">{state === "closed" ? t("disconnected") : state === "again" ? t("reconnecting…") : t("connecting…")}</span>
           )}
         </span>
         <span className="pane-actions">
           {state === "closed" && (
-            <button className="pane-btn" onClick={() => void (reconnect?.() ?? Promise.resolve()).then(() => setAttempt((n) => n + 1))} title={t("Connect again")}>
+            <button className="pane-btn" onClick={again} title={t("Connect again")}>
               <RefreshCw />
             </button>
           )}
@@ -861,14 +888,14 @@ export function Screen({
         </form>
       )}
       <div className={"browser-stage" + (deck ? " screen-lid" : "")} {...files.stageProps}>
-        <canvas ref={canvas} tabIndex={0} className="screen-canvas" />
+        <canvas ref={canvas} tabIndex={0} className={"screen-canvas" + (state === "again" || state === "closed" ? " stale" : "")} />
         {files.layer}
         {error && (
           <div className="vnc-login">
             <div className="vnc-login-title">{state === "closed" ? t("Not connected") : t("No picture")}</div>
             <div className="vnc-login-hint">{error}</div>
             {state === "closed" && (
-              <button className="vnc-login-go" onClick={() => setAttempt((n) => n + 1)}>
+              <button className="vnc-login-go" onClick={again}>
                 {t("Try again")}
               </button>
             )}
