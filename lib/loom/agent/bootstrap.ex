@@ -29,6 +29,20 @@ defmodule Loom.Agent.Bootstrap do
 
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
 
+  @doc """
+  Wait until every session is back: `:ok`, or `:timeout`. With a couple of
+  thousand of them that takes seconds after the endpoint is already serving,
+  and until then `Loom.Agent.list_sessions/0` is missing some.
+  """
+  def await(timeout) do
+    # Answered once `handle_continue/2` is through, so there is nothing to track.
+    GenServer.call(__MODULE__, :restored, timeout)
+  catch
+    :exit, {:timeout, _} -> :timeout
+    # Off (under test), or gone: nothing is being restored.
+    :exit, _ -> :ok
+  end
+
   @impl true
   def init(opts) do
     if Keyword.get(opts, :enabled, true) do
@@ -64,4 +78,7 @@ defmodule Loom.Agent.Bootstrap do
 
     {:noreply, state}
   end
+
+  @impl true
+  def handle_call(:restored, _from, state), do: {:reply, :ok, state}
 end

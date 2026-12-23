@@ -43,8 +43,34 @@ defmodule LoomWeb.LobbyChannel do
 
   alias Loom.Agent
 
+  # Under the 10 s phoenix.js gives a join; it tries again by itself.
+  @restore_wait 9_000
+
   @impl true
   def join("agents", _params, socket) do
+    # Pages reconnect within a second of a restart, well before the sessions
+    # are all back. A window made from part of them says Recents ends there, and
+    # the page then lists every session as its restore is announced.
+    case Agent.Bootstrap.await(@restore_wait) do
+      :ok ->
+        # Announced while this waited, so in the list about to be read.
+        drop_summaries()
+        joined(socket)
+
+      :timeout ->
+        {:error, %{reason: "restoring sessions"}}
+    end
+  end
+
+  defp drop_summaries do
+    receive do
+      {:agent_summary, _} -> drop_summaries()
+    after
+      0 -> :ok
+    end
+  end
+
+  defp joined(socket) do
     window = Agent.list_sessions() |> Enum.reject(&app_session?/1) |> Agent.Window.initial()
 
     # Already subscribed to "agents" by `Phoenix.Channel.Server` — the session

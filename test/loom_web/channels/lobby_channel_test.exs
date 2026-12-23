@@ -47,6 +47,21 @@ defmodule LoomWeb.LobbyChannelTest do
     assert is_integer(seq)
   end
 
+  test "a join during the boot's restore waits for all of it", %{id: id} do
+    more = for n <- 1..60, do: "a_lobby_boot_#{n}_#{System.unique_integer([:positive])}"
+    for m <- more, do: {:ok, _} = Agent.start_session(m, backend: :claude_code)
+    for m <- [id | more], do: :ok = Agent.stop_session(m)
+
+    start_supervised!({Loom.Agent.Bootstrap, enabled: true})
+    assert {:ok, %{sessions: sessions, more: more?}, _socket} = join_lobby()
+
+    # Used within the hour, so all of them are in the window, not just 30.
+    assert length(sessions) == 61
+    assert more?
+    # What each restore announced is in that list, and not pushed again.
+    refute_push "session", _, 200
+  end
+
   test "an app's sessions are neither in the list nor pushed", %{id: id} do
     {:ok, _pid} = Agent.start_session("a_app_one", backend: :claude_code, kind: "app:vocab:tutor")
     {:ok, reply, _socket} = join_lobby()
