@@ -637,10 +637,21 @@ export function Screen({
   type Full = { fullscreenElement?: Element | null; webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => void }
   const fullable = typeof document.documentElement.requestFullscreen === "function" || "webkitRequestFullscreen" in document.documentElement
   const [full, setFull] = useState(false)
+  const corner = useRef(false)
+  corner.current = laptop || coarse
   useEffect(() => {
     const changed = () => {
       const d = document as Document & Full
-      setFull(!!(d.fullscreenElement ?? d.webkitFullscreenElement))
+      const on = !!(d.fullscreenElement ?? d.webkitFullscreenElement)
+      setFull(on)
+      // At a desk the bar goes and comes back with the full screen itself,
+      // however it is left; laptop mode and touch have the corner's button.
+      if (!corner.current) setWide(on)
+      // Esc is the device's while its screen is the whole of this one; held
+      // down, it still leaves (Chromium's rule, which says so on the way in).
+      const keyboard = (navigator as Navigator & { keyboard?: { lock?: (keys: string[]) => Promise<void>; unlock?: () => void } }).keyboard
+      if (on) keyboard?.lock?.(["Escape"]).catch(() => {})
+      else keyboard?.unlock?.()
     }
     document.addEventListener("fullscreenchange", changed)
     document.addEventListener("webkitfullscreenchange", changed)
@@ -652,7 +663,7 @@ export function Screen({
   const toggleFull = () => {
     const d = document as Document & Full
     const on = !!(d.fullscreenElement ?? d.webkitFullscreenElement)
-    setWide(!wide)
+    if (corner.current) setWide(!wide)
     if (wide) {
       if (on) void (d.exitFullscreen?.() ?? d.webkitExitFullscreen?.())
       return
@@ -804,7 +815,7 @@ export function Screen({
 
   return (
     <div className={"browser-pane screen-pane" + (wide ? " screen-wide" : "")}>
-      {(laptop || wide || coarse) && (
+      {(laptop || coarse) && (
         <button className="screen-corner" onClick={toggleFull} title={wide ? t("Show the bar again") : t("Full screen: the picture from the top, without the bar")}>
           {wide ? <Shrink /> : <Expand />}
         </button>
@@ -870,6 +881,11 @@ export function Screen({
           >
             <Keyboard />
           </button>
+          {!laptop && !coarse && fullable && (
+            <button className="pane-btn" onClick={toggleFull} title={t("Full screen (hold Esc to leave)")}>
+              <Expand />
+            </button>
+          )}
           {!narrow && !solo && device && (
             <button className="pane-btn" onClick={popOutHere} title={t("Open in a window of its own")}>
               <AppWindow />

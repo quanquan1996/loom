@@ -2,6 +2,7 @@
   "This browser can't decode video here (no WebCodecs); try a current Safari, Chrome or Edge": "此浏览器无法在这里解码视频（不支持 WebCodecs）；请使用较新的 Safari、Chrome 或 Edge",
   "Show the bar again": "重新显示顶栏",
   "Full screen: the picture from the top, without the bar": "全屏：画面从顶部开始，不显示顶栏",
+  "Full screen (hold Esc to leave)": "全屏（长按 Esc 退出）",
   "Back to the chat": "返回会话",
   "How the screen travels (direct: straight to the device; relay: through loom), frames drawn and data received in the last second": "屏幕的传输方式（直连：直达设备；中转：经 loom），以及最近一秒绘制的帧数和接收的数据量",
   "relay · retrying": "中转 · 重试中",
