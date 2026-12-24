@@ -361,7 +361,12 @@ defmodule Loom.Tunnels do
         {t.id, t}
       end
     else
-      _ -> %{}
+      {:error, :enoent} ->
+        %{}
+
+      other ->
+        Loom.StateFile.set_aside(path(), __MODULE__, other)
+        %{}
     end
   end
 

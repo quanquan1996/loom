@@ -651,7 +651,7 @@ defmodule Loom.Dream do
         fresh()
 
       other ->
-        Logger.error("Loom.Dream cannot read #{path} (#{inspect(other)}); starting over")
+        Loom.StateFile.set_aside(path, __MODULE__, other)
         fresh()
     end
   end

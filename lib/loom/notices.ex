@@ -1059,7 +1059,7 @@ defmodule Loom.Notices do
         {%{}, %{}, %{}}
 
       other ->
-        Logger.error("Loom.Notices cannot read #{path} (#{inspect(other)}); starting over")
+        Loom.StateFile.set_aside(path, __MODULE__, other)
         {%{}, %{}, %{}}
     end
   end
