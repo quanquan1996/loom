@@ -24,6 +24,12 @@ that ran live. Format after [Keep a Changelog](https://keepachangelog.com/).
   alone**, by a better model, so a customer's name is no longer taken for an
   app. The line that says where a chat went has a **Change** button.
 
+### Fixed
+- **A damaged state file is kept.** The bell and to-dos, employees, Sleep, Apps
+  and their keys, and P2P tunnels started empty when their file could not be
+  read, and the next save overwrote it. The file is now moved to
+  `<file>.bad-<time>` first, as scheduled tasks and projects already did.
+
 ## [0.9.0] – 2026-12-23
 
 ### Added

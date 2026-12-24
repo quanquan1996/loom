@@ -24,14 +24,20 @@ defmodule Loom.Apps.Tokens do
   defp hash(token), do: :crypto.hash(:sha256, token) |> Base.encode16(case: :lower)
 
   defp read do
-    case File.read(path()) do
-      {:ok, body} ->
-        case Jason.decode(body) do
-          {:ok, list} when is_list(list) -> list
-          _ -> []
-        end
+    with {:ok, body} <- File.read(path()),
+         {:ok, list} when is_list(list) <- Jason.decode(body) do
+      list
+    else
+      {:error, :enoent} ->
+        []
 
-      _ ->
+      # Read on every request, so a read that failed for the moment (no file
+      # descriptors left) must not cost good keys: it fails this call only.
+      {:error, reason} when is_atom(reason) ->
+        raise File.Error, reason: reason, action: "read file", path: path()
+
+      other ->
+        Loom.StateFile.set_aside(path(), __MODULE__, other)
         []
     end
   end

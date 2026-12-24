@@ -939,10 +939,17 @@ defmodule Loom.Apps do
          %{id: id, dir: dir, project_id: project, installed_at: a["installed_at"], jobs: jobs}}
       end
     else
-      _ -> %{}
+      {:error, :enoent} ->
+        %{}
+
+      other ->
+        Loom.StateFile.set_aside(path, __MODULE__, other)
+        %{}
     end
   end
 
+  # From the same file, read just before load/1, which is the one that moves an
+  # unreadable file aside.
   defp load_reminders(path) do
     with {:ok, body} <- File.read(path), {:ok, %{} = data} <- Jason.decode(body) do
       booked =
