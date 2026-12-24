@@ -3,6 +3,8 @@ import type { Channel } from "phoenix"
 import { getSocket } from "./socket"
 import type { AgentInfo, Device, Employee, Notice, PendingSignIn, Project, Reminders, Todo } from "./api"
 import { moreAgents, stillCreating } from "./api"
+import type { Snapshot } from "./agent"
+import { seedTranscript } from "./useAgent"
 
 export type Watching = { endpoint: string; session: string | null }
 
@@ -61,7 +63,9 @@ type Lobby = {
  * already on screen. Sent on every join too, as the server forgets it with the
  * channel.
  */
-export function useLobby(enabled: boolean, watching: Watching | null = null): Lobby {
+export function useLobby(enabled: boolean, watching: Watching | null = null, open: string | null = null): Lobby {
+  // The chat asked for by the address, if any; else the newest is opened.
+  const openRef = useRef(open)
   const [byId, setById] = useState<Map<string, AgentInfo>>(new Map())
   const [loaded, setLoaded] = useState(false)
   const [devices, setDevices] = useState<Map<string, Device>>(new Map())
@@ -199,7 +203,11 @@ export function useLobby(enabled: boolean, watching: Watching | null = null): Lo
     // the same dance in `useAgent`.
     let leaveWhenJoined = false
 
-    const channel = getSocket().channel("agents")
+    // The first join brings the chat the app opens on along with the list,
+    // rather than that being asked for once the list is here: a round trip.
+    let opening = true
+    const open = openRef.current ?? true
+    const channel = getSocket().channel("agents", () => (opening ? { open } : {}))
     channel.on("session", upsert)
     channel.on("removed", ({ id }: { id: string }) => drop(id))
     channel.on("node", upsertDevice)
@@ -228,7 +236,9 @@ export function useLobby(enabled: boolean, watching: Watching | null = null): Lo
           auth_pending,
           more,
           before,
+          opened,
         }: {
+          opened?: Snapshot
           sessions: AgentInfo[]
           more?: boolean
           before?: number | null
@@ -246,6 +256,8 @@ export function useLobby(enabled: boolean, watching: Watching | null = null): Lo
           return
         }
         joinedChannel.current = channel
+        opening = false
+        if (opened) seedTranscript(opened)
         if (watchingRef.current) channel.push("watching", watchingRef.current)
         // A chat only just opened here and not yet on the server stays.
         const fresh = new Map(sessions.map((s) => [s.id, s]))

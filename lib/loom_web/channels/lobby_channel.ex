@@ -47,7 +47,7 @@ defmodule LoomWeb.LobbyChannel do
   @restore_wait 9_000
 
   @impl true
-  def join("agents", _params, socket) do
+  def join("agents", params, socket) do
     # Pages reconnect within a second of a restart, well before the sessions
     # are all back. A window made from part of them says Recents ends there, and
     # the page then lists every session as its restore is announced.
@@ -55,7 +55,7 @@ defmodule LoomWeb.LobbyChannel do
       :ok ->
         # Announced while this waited, so in the list about to be read.
         drop_summaries()
-        joined(socket)
+        joined(params, socket)
 
       :timeout ->
         {:error, %{reason: "restoring sessions"}}
@@ -70,7 +70,39 @@ defmodule LoomWeb.LobbyChannel do
     end
   end
 
-  defp joined(socket) do
+  # `"open"` on a page's first join: the id of the chat it opens on, or `true`
+  # for the newest. Its transcript goes along, so showing it takes no second
+  # round trip; the page still joins `agent:<id>`, for what came since.
+  defp opened(%{"open" => id}, _sessions) when is_binary(id), do: snapshot(id)
+
+  defp opened(%{"open" => true}, sessions) do
+    # As App.tsx picks it.
+    sessions
+    |> Enum.filter(fn s ->
+      is_nil(s.archived_at) and
+        (is_nil(s.kind) or (s.kind == "notice" and s.turns > 0) or
+           (s.kind == "incognito" and s.pinned))
+    end)
+    |> Enum.max_by(&(&1.last_active_at || &1.created_at), fn -> nil end)
+    |> case do
+      nil -> nil
+      s -> snapshot(s.id)
+    end
+  end
+
+  defp opened(_params, _sessions), do: nil
+
+  defp snapshot(id) do
+    if Agent.exists?(id) do
+      {:ok, snapshot} = Agent.attach(id, 0)
+      snapshot
+    end
+  catch
+    # Stopped in between: the page asks for it itself.
+    :exit, _ -> nil
+  end
+
+  defp joined(params, socket) do
     window = Agent.list_sessions() |> Enum.reject(&app_session?/1) |> Agent.Window.initial()
 
     # Already subscribed to "agents" by `Phoenix.Channel.Server` — the session
@@ -83,6 +115,7 @@ defmodule LoomWeb.LobbyChannel do
        sessions: window.sessions,
        more: window.more,
        before: window.before,
+       opened: opened(params, window.sessions),
        nodes: Loom.Nodes.list(),
        projects: Enum.map(Loom.Projects.list(), &Loom.Projects.view/1),
        employees: Loom.Employees.list(),
