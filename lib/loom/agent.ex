@@ -133,8 +133,14 @@ defmodule Loom.Agent do
   def list_sessions do
     Loom.Agent.Registry
     |> Registry.select([{{:"$1", :_, :_}, [], [:"$1"]}])
-    |> Enum.map(&safe_info/1)
-    |> Enum.reject(&is_nil/1)
+    # Each session answers for itself, and there are thousands: one after the
+    # other took over half a second, on every page's join.
+    |> Enum.chunk_every(100)
+    |> Task.async_stream(fn ids -> Enum.map(ids, &safe_info/1) end,
+      ordered: false,
+      timeout: :infinity
+    )
+    |> Enum.flat_map(fn {:ok, infos} -> Enum.reject(infos, &is_nil/1) end)
     |> Enum.sort_by(& &1.created_at)
   end
 

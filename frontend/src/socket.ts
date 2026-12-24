@@ -43,6 +43,9 @@ export function checkConnection() {
 
 // Away for less than this and the socket is trusted as it is.
 const AWAY_MS = 3_000
+// A phone away for longer has had its socket dropped: not worth asking.
+const PHONE_GONE_MS = 10_000
+const PHONE = window.matchMedia("(pointer: coarse)").matches
 // How long a probe may go unanswered before the socket is called dead.
 const PROBE_TIMEOUT_MS = 2_000
 
@@ -57,7 +60,9 @@ const PROBE_TIMEOUT_MS = 2_000
  * 30s for it to time out — a minute of a conversation that looks live and
  * receives nothing. A ping answered within two seconds settles it either way;
  * an unanswered one gets the reconnect straight away, and each channel's rejoin
- * then fetches only what it missed (`since_seq`, see `useAgent`).
+ * then fetches only what it missed (`since_seq`, see `useAgent`). A phone that
+ * was locked or elsewhere for a while skips the question: its socket is as good
+ * as always dead, and the two seconds are what the user waits.
  */
 function probeOnResume(s: Socket) {
   let hiddenAt = document.hidden ? Date.now() : 0
@@ -88,7 +93,11 @@ function probeOnResume(s: Socket) {
   probeNow = probe
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) hiddenAt = Date.now()
-    else if (Date.now() - hiddenAt > AWAY_MS) probe()
+    else {
+      const away = Date.now() - hiddenAt
+      if (PHONE && away > PHONE_GONE_MS && s === socket && s.isConnected()) restart(s)
+      else if (away > AWAY_MS) probe()
+    }
   })
   // Back from the bfcache, or the network came back: same doubt.
   window.addEventListener("pageshow", (e) => e.persisted && probe())
@@ -98,23 +107,34 @@ function probeOnResume(s: Socket) {
 // The private half of phoenix.js (1.8) this needs, typed here so a change to it
 // shows up as a type error rather than as a silent no-op.
 type SocketInternals = {
+  conn: WebSocket | null
   closeWasClean: boolean
   triggerChanError(): void
-  teardown(callback: () => void, code?: number, reason?: string): void
-  reconnectTimer: { scheduleTimeout(): void }
+  clearHeartbeats(): void
+  reconnectTimer: { reset(): void }
 }
 
 /**
- * What phoenix.js itself does on a heartbeat timeout. Not `disconnect()` and
+ * Put a new connection in a dead one's place, now. Not `disconnect()` and
  * `connect()`: a zombie's close event may never fire, and then the channels are
  * never told they lost the server — they would sit "joined" on a fresh socket
- * that has none of them, and never rejoin.
+ * that has none of them, and never rejoin. Nor phoenix.js's own `teardown()`,
+ * which first waits for the old one to send what it holds and to say it is
+ * closed: up to 1.5 s each, and a dead one does neither.
  */
 function restart(s: Socket) {
   const internals = s as unknown as SocketInternals
+  const old = internals.conn
   internals.triggerChanError()
+  internals.clearHeartbeats()
+  internals.reconnectTimer.reset()
+  if (old) {
+    old.onopen = old.onerror = old.onmessage = old.onclose = null
+    internals.conn = null
+    old.close()
+  }
   internals.closeWasClean = false
-  internals.teardown(() => internals.reconnectTimer.scheduleTimeout(), 1000, "probe timeout")
+  s.connect()
 }
 
 /** Close the socket, so the next `getSocket()` starts clean. On logout. */
