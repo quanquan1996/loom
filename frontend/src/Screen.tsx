@@ -22,6 +22,7 @@ const INPUT = 10
 const KEYFRAME = 11
 const SETTINGS = 12
 const PASTE = 13
+const ACK = 14
 
 // A connection made afresh that has shown no picture: asked for one again this
 // often, and given up as dead after so many asks (a display made for the pane
@@ -171,10 +172,10 @@ export function Screen({
       return
     }
 
-    const out = (type: number, body?: object) => {
+    const out = (type: number, body?: object | Uint8Array) => {
       const ch = channel
       if (!ch || ch.readyState !== "open" && ch.readyState !== WebSocket.OPEN) return
-      const payload = body ? new TextEncoder().encode(JSON.stringify(body)) : new Uint8Array()
+      const payload = body instanceof Uint8Array ? body : body ? new TextEncoder().encode(JSON.stringify(body)) : new Uint8Array()
       const m = new Uint8Array(5 + payload.length)
       m[0] = type
       new DataView(m.buffer).setUint32(1, payload.length)
@@ -218,6 +219,9 @@ export function Screen({
         el.height = c.height
         needKey = true
       } else if (type === FRAME) {
+        // Its time sent back as it lands, decoded or not: the device tells by
+        // it how much is queued on the way, and drops frames or sharpens them.
+        out(ACK, body.subarray(1, 9))
         const key = (body[0] & 1) === 1
         if (decoder!.state !== "configured" || (needKey && !key)) return
         needKey = false
