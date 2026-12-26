@@ -34,6 +34,9 @@ const LAPTOP_KEY = "loom_screen_laptop"
 // Per device: "own" when the pane asks for a screen of its own shape.
 const DISPLAY_KEY = "loom_screen_display_"
 
+// An Apple keyboard here: ⌘ where a PC has Ctrl.
+const APPLE = /Mac|iPhone|iPad/.test(navigator.platform)
+
 type Display = { id: number; name: string; width: number; height: number; current: boolean }
 // Which display to show: the device's main one, one from its list, or one
 // made for this pane, in its shape, beside the device's others.
@@ -123,7 +126,9 @@ export function Screen({
   const laptopOn = useRef(deck)
   laptopOn.current = deck
   const [displays, setDisplays] = useState<Display[]>([])
-  const [choice, setChoice] = useState<Choice>(() => (localStorage.getItem(DISPLAY_KEY + device.id) === "own" ? "own" : "auto"))
+  const windows = device.os === "windows"
+  // A display of the pane's own takes a driver on Windows, which has none.
+  const [choice, setChoice] = useState<Choice>(() => (!windows && localStorage.getItem(DISPLAY_KEY + device.id) === "own" ? "own" : "auto"))
   const chosen = useRef(choice)
   chosen.current = choice
   // The settings again, as they now are, on the line as it is.
@@ -498,6 +503,8 @@ export function Screen({
     const onDown = (e: PointerEvent) => {
       if (idle(e)) return
       el.focus()
+      // ⌘ held over a click is Ctrl too: one more picked.
+      commandUsed()
       pointer.current = at(e)
       el.setPointerCapture(e.pointerId)
       if (e.pointerType !== "touch") return now({ t: "down", b: e.button, ...at(e) })
@@ -555,8 +562,13 @@ export function Screen({
     // chord is pressed again, with the modifier the user held.
     let pasting: number | undefined
     let modifier = "MetaLeft"
+    // What of Ctrl and ⌘ is down here now.
+    const mods = new Set<string>()
     const paste = (clip: string) => {
       if (clip) send.current(PASTE, { text: clip })
+      // Up already, a quick hand having let go while the clipboard was read:
+      // a V by itself would be typed.
+      if (mods.size === 0) return chord()
       input({ t: "key", code: "KeyV", down: true })
       input({ t: "key", code: "KeyV", down: false })
     }
@@ -576,10 +588,53 @@ export function Screen({
       if (image && !e.clipboardData?.getData("text/plain")) return void pasteImage.current(image, chord)
       paste(e.clipboardData?.getData("text/plain") ?? "")
     }
+    // ⌘ for a Windows device: with another key it is Ctrl, as the hands mean
+    // it (⌘C copies there too), and alone, tapped, the Windows key. Which of
+    // the two shows only at the next key, so it goes over then.
+    let command: "no" | "down" | "ctrl" = "no"
+    const commandUsed = () => {
+      if (!windows || !APPLE || command !== "down") return
+      command = "ctrl"
+      input({ t: "key", code: "ControlLeft", down: true })
+    }
+    const commandUp = () => {
+      if (command === "ctrl") input({ t: "key", code: "ControlLeft", down: false })
+      command = "no"
+    }
+    /** Whether it was seen to here, an Apple keyboard's key on its way to Windows. */
+    const translated = (e: KeyboardEvent): boolean => {
+      const down = e.type === "keydown"
+      const tap = (code: string) => {
+        input({ t: "key", code, down: true })
+        input({ t: "key", code, down: false })
+      }
+      if (e.code === "MetaLeft" || e.code === "MetaRight") {
+        if (down) {
+          if (command === "no") command = "down"
+        } else {
+          if (command === "down") tap("MetaLeft")
+          commandUp()
+        }
+        return true
+      }
+      // Told once as it goes on and once as it goes off, not down and up.
+      if (e.code === "CapsLock") return tap("CapsLock"), true
+      // macOS never says that a key pressed with ⌘ came up again.
+      if (e.metaKey && !/^(Shift|Alt|Control)/.test(e.code)) {
+        if (down) {
+          commandUsed()
+          tap(e.code)
+        }
+        return true
+      }
+      return false
+    }
     const onKey = (e: KeyboardEvent) => {
+      if (/^(Control|Meta)/.test(e.code)) mods[e.type === "keydown" ? "add" : "delete"](e.code)
       if (e.code === "KeyV" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
         if (e.type === "keyup" || e.repeat) return
-        modifier = e.metaKey ? "MetaLeft" : "ControlLeft"
+        modifier = e.metaKey && !windows ? "MetaLeft" : "ControlLeft"
+        if (e.metaKey) commandUsed()
         clearTimeout(pasting)
         pasting = window.setTimeout(() => {
           pasting = undefined
@@ -596,10 +651,15 @@ export function Screen({
         return
       }
       e.preventDefault()
+      if (windows && APPLE && translated(e)) return
       input({ t: "key", code: e.code, down: e.type === "keydown" })
     }
     // Keys held when the focus goes would stay down over there.
-    const onBlur = () => input({ t: "release" })
+    const onBlur = () => {
+      command = "no"
+      mods.clear()
+      input({ t: "release" })
+    }
     const noMenu = (e: Event) => e.preventDefault()
     el.addEventListener("pointermove", onMove)
     el.addEventListener("pointerdown", onDown)
@@ -626,7 +686,7 @@ export function Screen({
       el.removeEventListener("contextmenu", noMenu)
       document.removeEventListener("paste", onPaste, true)
     }
-  }, [])
+  }, [windows])
 
   // Laptop mode takes the whole window: a column beside the chat is no laptop.
   useEffect(() => {
@@ -654,7 +714,10 @@ export function Screen({
       // Esc is the device's while its screen is the whole of this one; held
       // down, it still leaves (Chromium's rule, which says so on the way in).
       const keyboard = (navigator as Navigator & { keyboard?: { lock?: (keys: string[]) => Promise<void>; unlock?: () => void } }).keyboard
-      if (on) keyboard?.lock?.(["Escape"]).catch(() => {})
+      // A Windows device gets Alt+Tab and the Windows key as well, which this
+      // PC would otherwise take for itself.
+      const theirs = ["Escape", ...(windows ? ["Tab", "AltLeft", "AltRight", "MetaLeft", "MetaRight"] : [])]
+      if (on) keyboard?.lock?.(theirs).catch(() => {})
       else keyboard?.unlock?.()
     }
     document.addEventListener("fullscreenchange", changed)
@@ -663,7 +726,7 @@ export function Screen({
       document.removeEventListener("fullscreenchange", changed)
       document.removeEventListener("webkitfullscreenchange", changed)
     }
-  }, [])
+  }, [windows])
   const toggleFull = () => {
     const d = document as Document & Full
     const on = !!(d.fullscreenElement ?? d.webkitFullscreenElement)
@@ -852,7 +915,7 @@ export function Screen({
               <RefreshCw />
             </button>
           )}
-          {state === "connected" && displays.length > 0 && (
+          {state === "connected" && displays.length > (windows ? 1 : 0) && (
             <span className="pane-btn screen-display" title={t("Which display to show")}>
               <Monitor />
               <select
@@ -867,7 +930,7 @@ export function Screen({
                       {d.name === "main" ? t("Main") : d.name === "built-in" ? t("Built-in") : t("Display")} {d.width}×{d.height}
                     </option>
                   ))}
-                <option value="own">{t("A screen that fits here")}</option>
+                {!windows && <option value="own">{t("A screen that fits here")}</option>}
               </select>
             </span>
           )}
