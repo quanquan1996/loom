@@ -6,7 +6,7 @@ import "./App.css"
 import "./theme.css"
 
 const Browser = lazy(() => import("./Browser").then((m) => ({ default: m.Browser })))
-const Screen = lazy(() => import("./Screen").then((m) => ({ default: m.Screen })))
+const DeviceScreen = lazy(() => import("./DeviceScreen").then((m) => ({ default: m.DeviceScreen })))
 
 // Same as App.tsx: the H.264 screen's port; any other is VNC.
 const SCREEN_PORT = 5960
@@ -26,7 +26,7 @@ export function DeviceWindow({ device }: { device: DesktopTarget }) {
       <div className="side-column desktop-side">
         <PaneGuard onClose={close}>
           <Suspense fallback={null}>
-            {device.port === SCREEN_PORT ? <Screen {...props} /> : <Browser {...props} />}
+            {device.port === SCREEN_PORT ? <DeviceScreen {...props} /> : <Browser {...props} />}
           </Suspense>
         </PaneGuard>
       </div>

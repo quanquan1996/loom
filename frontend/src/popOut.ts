@@ -26,13 +26,13 @@ export function windowDevice(): DesktopTarget | null {
 }
 
 /** Open (or bring forward) the window for a device's screen. */
-export function popOut(device: DesktopTarget, creds?: Creds | null) {
+export function popOut(device: DesktopTarget, creds?: Creds | null, phone = false) {
   if (creds) handed.set(device.id, creds)
   else handed.delete(device.id)
   const q = new URLSearchParams({ device: device.id, name: device.name })
   if (device.port) q.set("port", String(device.port))
   if (device.os) q.set("os", device.os)
-  const w = Math.min(1440, screen.availWidth - 80)
+  const w = Math.min(phone ? 460 : 1440, screen.availWidth - 80)
   const h = Math.min(920, screen.availHeight - 80)
   // Named per device: a second click comes back to the same window.
   const win = window.open("/?" + q, "loom-device-" + device.id, `popup,width=${w},height=${h}`)

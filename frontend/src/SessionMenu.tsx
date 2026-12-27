@@ -228,7 +228,7 @@ function MoveList({
 }
 
 /** The menu's box: in a portal, by the button it opened from, gone on Esc or a click elsewhere. */
-function Popup({
+export function Popup({
   anchor,
   view,
   onClose,
@@ -258,7 +258,7 @@ function Popup({
     // Not the `…` it opened from, whose click closes it on its own.
     const away = (e: MouseEvent) => {
       if (ref.current?.contains(e.target as Node)) return
-      if ((e.target as Element | null)?.closest?.(".session-more")) return
+      if ((e.target as Element | null)?.closest?.(".session-more, [data-menu-button]")) return
       onClose()
     }
     const onKey = (e: KeyboardEvent) => {
@@ -283,7 +283,8 @@ function Popup({
     >
       {children}
     </div>,
-    document.body,
+    // Full screen shows nothing but the element that has it.
+    document.fullscreenElement ?? document.body,
   )
 }
 

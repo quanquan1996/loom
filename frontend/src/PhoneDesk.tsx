@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
-import type { DesktopTarget } from "./Browser"
 import { reportVia } from "./deviceVia"
 import { t } from "./i18n"
 import { phoneLine, type LineState, type PhoneLine } from "./phoneLine"
+import { ScreenHead, type PaneProps } from "./ScreenHead"
 import { Shell, type App, type Shown } from "./phone/shell"
 
 // The Mac's icons, kept between visits: an app's file time is part of the name.
@@ -15,14 +15,18 @@ const iconUrl = (id: string, rev: string) => `/phone-icon/${encodeURIComponent(i
  * its apps, each opened on a display of its own there (loom-mac-screen's
  * Desk.swift, loom-win-screen's desk.rs), while the Mac's own desktop stays as it is. For a phone, in
  * place of the picture of the desktop (Screen.tsx), which is an icon in it.
+ * On a wider page it is a phone standing in the pane, worked with the mouse
+ * and this computer's keys.
  */
-export function PhoneDesk({ device, onDesktop, onClose }: { device: DesktopTarget; onDesktop: (back: boolean) => void; onClose: () => void }) {
+export function PhoneDesk({ onDesktop, ...pane }: PaneProps & { onDesktop: (back: boolean) => void }) {
+  const { device, narrow, onClose, onView } = pane
   const at = useRef<HTMLDivElement>(null)
   const line = useRef<PhoneLine | null>(null)
   const [state, setState] = useState<LineState>("connecting")
+  const [via, setVia] = useState<"direct" | "relay" | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const leave = useRef({ onDesktop, onClose })
-  leave.current = { onDesktop, onClose }
+  const leave = useRef({ onDesktop, onClose, onView })
+  leave.current = { onDesktop, onClose, onView }
 
   useEffect(() => {
     const el = at.current!
@@ -50,6 +54,7 @@ export function PhoneDesk({ device, onDesktop, onClose }: { device: DesktopTarge
       },
       redraw: () => l?.redraw(),
       desktop: () => leave.current.onDesktop(true),
+      computer: () => leave.current.onView?.("computer"),
       exit: () => leave.current.onClose(),
     })
 
@@ -101,6 +106,7 @@ export function PhoneDesk({ device, onDesktop, onClose }: { device: DesktopTarge
       frame: (f) => shell.frame(f),
       state: (s, via) => {
         setState(s)
+        setVia(via)
         if (s === "connected") setError(null)
         shell.setLink(via === "direct" ? t("direct") : via === "relay" ? t("relay") : s === "connected" ? "" : t("reconnecting…"))
         reportVia(device.id, via)
@@ -109,6 +115,34 @@ export function PhoneDesk({ device, onDesktop, onClose }: { device: DesktopTarge
       old: () => leave.current.onDesktop(false),
     })
     line.current = l
+
+    // Standing in the pane: as large as fits there, in a phone's shape.
+    const stage = narrow ? null : el.parentElement!
+    if (stage) {
+      let settled: number | undefined
+      let was = ""
+      const fit = () => {
+        const h = Math.min(stage.clientHeight - 24, ((stage.clientWidth - 24) * 852) / 393)
+        const size = `${Math.floor((h * 393) / 852)}px ${Math.floor(h)}px`
+        if (h < 100 || size === was) return
+        was = size
+        ;[el.style.width, el.style.height] = size.split(" ")
+        shell.resize()
+        clearTimeout(settled)
+        settled = window.setTimeout(() => l?.settle(), 400)
+      }
+      fit()
+      const seen = new ResizeObserver(fit)
+      seen.observe(stage)
+      return () => {
+        seen.disconnect()
+        clearTimeout(settled)
+        l?.close()
+        line.current = null
+        shell.destroy()
+        reportVia(device.id, null)
+      }
+    }
 
     // The keyboard: Safari keeps the page's height and tells by the visual
     // viewport, Android shrinks the page. The shell keeps its size in both.
@@ -143,19 +177,30 @@ export function PhoneDesk({ device, onDesktop, onClose }: { device: DesktopTarge
       shell.destroy()
       reportVia(device.id, null)
     }
-  }, [device])
+  }, [device.id, device.os, device.port, narrow])
 
   const note =
     state === "off" ? t("Unused for a while, or switched off.") : state === "lost" ? t("Couldn't get the screen back") : state !== "connected" ? (state === "again" ? t("reconnecting…") : t("connecting…")) : error
+  const told = note && (
+    <div className="phone-note" role="status">
+      {note}
+      {(state === "off" || state === "lost") && <button onClick={() => line.current?.again()}>{t("Connect again")}</button>}
+    </div>
+  )
+  if (!narrow)
+    return (
+      <div className="browser-pane phone-pane">
+        <ScreenHead {...pane} view="phone" state={state === "connected" ? (via ? t(via) : "") : state === "off" || state === "lost" ? t("disconnected") : state === "again" ? t("reconnecting…") : t("connecting…")} />
+        <div className="phone-stage">
+          <div className="phone-desk framed" ref={at} key="framed" />
+          {told}
+        </div>
+      </div>
+    )
   return createPortal(
     <>
-      <div className="phone-desk" ref={at} />
-      {note && (
-        <div className="phone-note" role="status">
-          {note}
-          {(state === "off" || state === "lost") && <button onClick={() => line.current?.again()}>{t("Connect again")}</button>}
-        </div>
-      )}
+      <div className="phone-desk" ref={at} key="whole" />
+      {told}
     </>,
     document.body,
   )

@@ -1615,8 +1615,21 @@
 }
 .screen-pad span { opacity: 0.5; pointer-events: none; }
 /* The display button is a select under an icon: the system's own picker, on a phone too. */
-.screen-display { position: relative; display: inline-flex; align-items: center; justify-content: center; }
-.screen-display select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; cursor: pointer; }
+/* The bar over a device's screen (ScreenHead.tsx). */
+.screen-head { gap: 8px; }
+.screen-head .pane-title { min-width: 0; display: flex; align-items: center; }
+.screen-name { flex: 0 1 auto; min-width: 3em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.screen-head .browser-state { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.screen-head .pane-actions { flex: none; align-items: center; gap: 4px; }
+.screen-views { display: inline-flex; padding: 2px; margin-right: 4px; border-radius: 999px; background: color-mix(in srgb, var(--fg) 8%, transparent); }
+.screen-views button {
+  display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 1.45rem; padding: 0; border: 0; border-radius: 999px;
+  background: none; color: var(--fg-dim); cursor: pointer;
+}
+.screen-views button.on { background: var(--bg); color: var(--fg); box-shadow: 0 1px 3px rgb(0 0 0 / 25%); }
+.screen-views svg { width: 0.95rem; height: 0.95rem; }
+.screen-head [data-menu-button]:hover, .screen-head [data-menu-button].on { background: color-mix(in srgb, var(--fg) 12%, transparent); color: var(--fg); }
+.screen-menu-group { display: flex; flex-direction: column; }
 
 /* What a device's VNC asks before it shows the screen, over where the screen
    will be. */
@@ -2162,6 +2175,10 @@
 
 /* A Mac as a phone (PhoneDesk.tsx): over everything; the rest is phone/shell.css. */
 .phone-desk { position: fixed; inset: 0; z-index: 70; }
+/* On a wide page: a phone standing in the pane. */
+.phone-stage { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: #1a1a1a; overflow: hidden; }
+.phone-desk.framed { position: relative; inset: auto; z-index: 0; border-radius: 28px; overflow: hidden; box-shadow: 0 0 0 1px rgb(255 255 255 / 14%), 0 12px 40px rgb(0 0 0 / 45%); }
+.phone-stage .phone-note { position: absolute; top: 20px; z-index: 2; }
 .phone-note {
   position: fixed; z-index: 71; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 56px); transform: translateX(-50%);
   max-width: 86vw; display: flex; align-items: center; gap: 12px; padding: 9px 16px; border-radius: 20px;

@@ -25,6 +25,8 @@ export type Host = {
   redraw: () => void
   /** The Mac's own desktop instead, in the usual pane. */
   desktop: () => void
+  /** The same, for good: the phone's view given up for the computer's. */
+  computer: () => void
   exit: () => void
 }
 
@@ -190,7 +192,7 @@ export class Shell {
     this.root.innerHTML = `<style>${css}</style><div id="screen">
       <div class="wall" style="background-image:url(${wall})"></div>
       <div id="home"><div id="pages"></div><button id="pill" class="glass"></button><div id="dock" class="glass"></div>
-        <button id="back" class="glass">${ICON.back}Loom</button><button id="done" class="glass">${t("Done")}</button></div>
+        <button id="back" class="glass">${ICON.back}Loom</button><button id="mode" class="glass" title="${t("As a computer")}">${ICON.desk}</button><button id="done" class="glass">${t("Done")}</button></div>
       <div id="veil"></div><div id="search" hidden></div><div id="sw" hidden></div><div id="wins"></div>
       <div id="keys" hidden></div><textarea id="type" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"></textarea>
       <div id="shade" hidden></div><div id="sheet" hidden></div></div>`
@@ -564,7 +566,7 @@ export class Shell {
       start: (a, e) => {
         const it = at(e).closest<HTMLElement>(".it")
         const c: C = { it, x0: this.px.v, timer: 0, lib: !!at(e).closest(".lib"), moved: false, up: false, pull: 0 }
-        if (at(e).closest(".rmv, #back, #done")) return c
+        if (at(e).closest(".rmv, #back, #mode, #done")) return c
         c.timer = window.setTimeout(
           () => {
             if (c.moved || c.up) return
@@ -621,6 +623,7 @@ export class Shell {
       tap: (_p, el, c) => {
         if (c.ghost || c.moved) return
         if (el.closest("#back")) return this.host.exit()
+        if (el.closest("#mode")) return this.host.computer()
         if (el.closest("#done")) return this.setEdit(false)
         if (el.closest(".rmv")) return this.remove(c.it!.dataset.x!)
         if (this.edit) return c.it ? undefined : this.setEdit(false)
@@ -711,7 +714,17 @@ export class Shell {
     })
     field.addEventListener("keydown", (e) => {
       if (composing || e.isComposing) return
-      if (["Enter", "Tab", "Escape", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) {
+      // A computer's keyboard: ⌘ or Ctrl with a key is that shortcut there,
+      // with the key the other side has for it.
+      if ((e.metaKey || e.ctrlKey) && !/^(Meta|Control|Shift|Alt)/.test(e.code)) {
+        e.preventDefault()
+        if (e.code === "KeyV" && !e.shiftKey && !e.altKey) return this.host.paste()
+        const held = [this.win ? "ControlLeft" : "MetaLeft", ...(e.shiftKey ? ["ShiftLeft"] : []), ...(e.altKey ? ["AltLeft"] : [])]
+        for (const k of [...held, e.code]) this.host.key(k, true)
+        for (const k of [e.code, ...held.reverse()]) this.host.key(k, false)
+        return
+      }
+      if (["Enter", "Tab", "Escape", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Delete", "Home", "End", "PageUp", "PageDown"].includes(e.key)) {
         e.preventDefault()
         this.tapKey(e.key)
       }
@@ -1141,6 +1154,10 @@ export class Shell {
   get send() {
     return this.host.ask
   }
+  /** The typing field, so that this computer's keys go to the window. */
+  listen() {
+    this.$("#type").focus({ preventScroll: true })
+  }
   /** How much of a window's box the keyboard and its row leave, in CSS pixels. */
   room(box: HTMLElement): number {
     const r = box.getBoundingClientRect()
@@ -1357,6 +1374,12 @@ class Win {
       if (!this.meta || !this.ready) return
       // The typing field keeps the focus, and the keyboard its place.
       e.preventDefault()
+      if (e.pointerType === "mouse") {
+        // The keys are at hand, with nothing to bring up: they go to what is clicked.
+        this.shell.listen()
+        if (e.button === 2) this.shell.send({ t: "tap", ...spot({ x: e.clientX, y: e.clientY }), b: 2, n: 1 })
+        if (e.button) return
+      }
       cancelAnimationFrame(this.fling)
       this.box.setPointerCapture(e.pointerId)
       at.set(e.pointerId, { x: e.clientX, y: e.clientY })
@@ -1447,6 +1470,18 @@ class Win {
       }
       this.fling = requestAnimationFrame(coast)
     }
+    this.box.addEventListener(
+      "wheel",
+      (e) => {
+        e.preventDefault()
+        if (!this.meta || !this.ready) return
+        cancelAnimationFrame(this.fling)
+        if (!at.size) start = { x: e.clientX, y: e.clientY }
+        const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1
+        scroll(-e.deltaX * k, -e.deltaY * k)
+      },
+      { passive: false },
+    )
     // No mouse events after the touch: they would take the focus, and the keyboard with it.
     this.box.addEventListener("touchstart", (e) => e.preventDefault(), { passive: false })
     this.box.addEventListener("pointerdown", down)

@@ -29,8 +29,7 @@ import { serveCreds } from "./popOut"
 // noVNC is only for the browser pane, so it loads when that is first opened.
 const Browser = lazy(() => import("./Browser").then((m) => ({ default: m.Browser })))
 // A device's screen as H.264: its own code, without noVNC.
-const Screen = lazy(() => import("./Screen").then((m) => ({ default: m.Screen })))
-const PhoneDesk = lazy(() => import("./PhoneDesk").then((m) => ({ default: m.PhoneDesk })))
+const DeviceScreen = lazy(() => import("./DeviceScreen").then((m) => ({ default: m.DeviceScreen })))
 import { lastActive, useLobby } from "./useLobby"
 import { useNarrow } from "./useNarrow"
 import { useSwipe } from "./useSwipe"
@@ -254,8 +253,6 @@ function App() {
   const [side, setSide] = useState<Side>(null)
   // The device whose screen the "desktop" side shows.
   const [desktop, setDesktop] = useState<DesktopTarget | null>(null)
-  // On a phone a Mac or a Windows PC opens as one (PhoneDesk.tsx), its own desktop an icon there.
-  const [phoneDesk, setPhoneDesk] = useState<"on" | "behind" | null>(null)
   // A device window opened from here asks for the VNC login it left with.
   useEffect(() => serveCreds(), [])
   const terminalOpen = side === "terminal"
@@ -885,7 +882,6 @@ function App() {
       onOpenDesktop={(d) => {
         if (narrow) setDrawerOpen(false)
         setDesktop({ id: d.id, name: d.name, port: d.forward?.port, os: d.os })
-        setPhoneDesk(narrow && window.matchMedia("(pointer: coarse)").matches && (d.os === "darwin" || d.os === "windows") && d.forward?.port === SCREEN_PORT ? "on" : null)
         setSide("desktop")
       }}
       push={push}
@@ -1137,21 +1133,14 @@ function App() {
           <div className="side-column desktop-side">
             <PaneGuard key={desktop.id} onClose={() => setSide(null)}>
               <Suspense fallback={null}>
-                {phoneDesk === "on" ? (
-                  <PhoneDesk
-                    key={desktop.id}
-                    device={desktop}
-                    onDesktop={(back) => setPhoneDesk(back ? "behind" : null)}
-                    onClose={() => setSide(null)}
-                  />
-                ) : desktop.port === SCREEN_PORT ? (
-                  <Screen
+                {desktop.port === SCREEN_PORT ? (
+                  <DeviceScreen
                     key={desktop.id}
                     device={desktop}
                     narrow={narrow}
                     maximized={maximized}
                     onToggleMaximized={toggleFull}
-                    onClose={() => (phoneDesk === "behind" ? setPhoneDesk("on") : setSide(null))}
+                    onClose={() => setSide(null)}
                   />
                 ) : (
                   <Browser

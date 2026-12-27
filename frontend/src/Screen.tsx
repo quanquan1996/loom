@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from "react"
-import { AppWindow, ArrowRightToLine, ChevronLeft, CornerDownLeft, Delete, Expand, Keyboard, Laptop, Maximize, Monitor, Minimize, RefreshCw, Send, Shrink, X } from "lucide-react"
+import { ArrowRightToLine, CornerDownLeft, Delete, Expand, Keyboard, Laptop, Monitor, Scaling, Send, Shrink } from "lucide-react"
 import { forwardOn, getToken } from "./api"
 import { t } from "./i18n"
-import type { DesktopTarget } from "./Browser"
 import { goodbye, lineKind, openDevice, openRelay, rejoiner, within, RETRY_MS, SWITCHED_OFF, type DeviceLink } from "./deviceLink"
 import { clipboardImage, pastedImage, useDeviceFiles } from "./deviceFiles"
 import { reportVia, type Via } from "./deviceVia"
+import { ScreenHead, type MenuItem, type PaneProps } from "./ScreenHead"
 import { ScreenKeys } from "./ScreenKeys"
-import { popOut } from "./popOut"
 import { p2pOn, refreshP2p, subscribeP2p } from "./p2p"
 
 // The screen's messages, both ways: one byte of type, four of length
@@ -79,23 +78,8 @@ function fitting(pane: HTMLElement, laptop: boolean): { width: number; height: n
  * from where it is: a tap clicks, two fingers tap for the other button and
  * drag to scroll, a tap and then a drag holds the button down.
  */
-export function Screen({
-  device,
-  narrow,
-  maximized,
-  onToggleMaximized,
-  onClose,
-  solo = false,
-}: {
-  device: DesktopTarget
-  narrow: boolean
-  maximized: boolean
-  onToggleMaximized: () => void
-  onClose: () => void
-  // In a window of its own (DeviceWindow.tsx): no pop-out, maximize or close
-  // buttons; the window has its own.
-  solo?: boolean
-}) {
+export function Screen(pane: PaneProps) {
+  const { device } = pane
   const canvas = useRef<HTMLCanvasElement>(null)
   const [state, setState] = useState<"connecting" | "connected" | "again" | "closed">("connecting")
   const [error, setError] = useState<string | null>(null)
@@ -700,14 +684,12 @@ export function Screen({
   // Safari doesn't; added to its Home Screen, Loom has it anyway).
   type Full = { fullscreenElement?: Element | null; webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => void }
   const fullable = typeof document.documentElement.requestFullscreen === "function" || "webkitRequestFullscreen" in document.documentElement
-  const [full, setFull] = useState(false)
   const corner = useRef(false)
   corner.current = laptop || coarse
   useEffect(() => {
     const changed = () => {
       const d = document as Document & Full
       const on = !!(d.fullscreenElement ?? d.webkitFullscreenElement)
-      setFull(on)
       // At a desk the bar goes and comes back with the full screen itself,
       // however it is left; laptop mode and touch have the corner's button.
       if (!corner.current) setWide(on)
@@ -856,8 +838,7 @@ export function Screen({
       window.removeEventListener("resize", resized)
     }
   }, [choice])
-  const pick = (value: string) => {
-    const next: Choice = value === "auto" || value === "own" ? value : Number(value)
+  const pick = (next: Choice) => {
     if (next === "own") localStorage.setItem(DISPLAY_KEY + device.id, "own")
     else localStorage.removeItem(DISPLAY_KEY + device.id)
     setChoice(next)
@@ -874,11 +855,30 @@ export function Screen({
     send.current(INPUT, { t: "key", code, down: false })
   }
 
-  // Into a window of its own; this pane closes, so the device isn't shown twice.
-  const popOutHere = () => {
-    popOut(device)
-    onClose()
-  }
+  const now = typeof choice === "number" && !listed.some((d) => d.id === choice) ? "auto" : choice
+  const main = listed.find((d) => d.name === "main")
+  // Which display to show, where there is more than one to pick from.
+  const screens: MenuItem[] =
+    state === "connected" && displays.length > (windows ? 1 : 0)
+      ? [
+          // The main one goes by no number: it may be another one next time.
+          { icon: <Monitor />, label: t("Main display"), on: now === "auto" || now === main?.id, run: () => pick("auto") },
+          ...listed
+            .filter((d) => listed.length > 1 && d !== main)
+            .map((d) => ({
+              icon: <Monitor />,
+              label: `${d.name === "built-in" ? t("Built-in") : t("Display")} ${d.width}×${d.height}`,
+              on: now === d.id,
+              run: () => pick(d.id),
+            })),
+          ...(windows ? [] : [{ icon: <Scaling />, label: t("A screen that fits here"), on: now === "own", run: () => pick("own") }]),
+        ]
+      : []
+  const tools: MenuItem[] = [
+    { icon: <Laptop />, label: t("Keyboard and trackpad"), hint: t("Laptop mode: the screen above, a keyboard and a trackpad below"), on: laptop, run: toggleLaptop },
+    { icon: <Keyboard />, label: t("Type text"), hint: t("Type text with this device's own keyboard"), on: typing, run: () => setTyping(!typing) },
+    ...(!laptop && !coarse && fullable ? [{ icon: <Expand />, label: t("Full screen"), hint: t("Full screen (hold Esc to leave)"), run: toggleFull }] : []),
+  ]
 
   return (
     <div className={"browser-pane screen-pane" + (wide ? " screen-wide" : "")}>
@@ -887,93 +887,21 @@ export function Screen({
           {wide ? <Shrink /> : <Expand />}
         </button>
       )}
-      <div className="pane-head">
-        <span className="pane-title">
-          {narrow && (
-            <button className="pane-btn" onClick={onClose} title={t("Back to the chat")}>
-              <ChevronLeft />
-            </button>
-          )}
-          {device.name}
-          {state === "connected" && (
-            <span
-              className="browser-state"
-              title={t("How the screen travels (direct: straight to the device; relay: through loom), frames drawn and data received in the last second")}
-            >
-              {[via === "retrying" ? t("relay · retrying") : via && t(via), stats && `${stats.fps} fps`, stats && `${stats.mbps.toFixed(1)} Mbps`]
-                .filter(Boolean)
-                .join(" · ")}
-            </span>
-          )}
-          {state !== "connected" && (
-            <span className="browser-state">{state === "closed" ? t("disconnected") : state === "again" ? t("reconnecting…") : t("connecting…")}</span>
-          )}
-        </span>
-        <span className="pane-actions">
-          {state === "closed" && (
-            <button className="pane-btn" onClick={again} title={t("Connect again")}>
-              <RefreshCw />
-            </button>
-          )}
-          {state === "connected" && displays.length > (windows ? 1 : 0) && (
-            <span className="pane-btn screen-display" title={t("Which display to show")}>
-              <Monitor />
-              <select
-                aria-label={t("Display")}
-                value={typeof choice === "number" && !listed.some((d) => d.id === choice) ? "auto" : String(choice)}
-                onChange={(e) => pick(e.target.value)}
-              >
-                <option value="auto">{t("Main display")}</option>
-                {listed.length > 1 &&
-                  listed.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name === "main" ? t("Main") : d.name === "built-in" ? t("Built-in") : t("Display")} {d.width}×{d.height}
-                    </option>
-                  ))}
-                {!windows && <option value="own">{t("A screen that fits here")}</option>}
-              </select>
-            </span>
-          )}
-          <button
-            className={"pane-btn" + (laptop ? " on" : "")}
-            onClick={toggleLaptop}
-            title={t("Laptop mode: the screen above, a keyboard and a trackpad below")}
-          >
-            <Laptop />
-          </button>
-          <button
-            className={"pane-btn" + (typing ? " on" : "")}
-            onClick={() => setTyping((t) => !t)}
-            title={t("Type text with this device's own keyboard")}
-          >
-            <Keyboard />
-          </button>
-          {!laptop && !coarse && fullable && (
-            <button className="pane-btn" onClick={toggleFull} title={t("Full screen (hold Esc to leave)")}>
-              <Expand />
-            </button>
-          )}
-          {!narrow && !solo && device && (
-            <button className="pane-btn" onClick={popOutHere} title={t("Open in a window of its own")}>
-              <AppWindow />
-            </button>
-          )}
-          {!narrow && !full && !solo && (
-            <button
-              className="pane-btn"
-              onClick={onToggleMaximized}
-              title={maximized ? t("Back beside the chat") : t("Full window")}
-            >
-              {maximized ? <Minimize /> : <Maximize />}
-            </button>
-          )}
-          {!narrow && !solo && (
-            <button className="pane-btn" onClick={onClose} title={t("Close")}>
-              <X />
-            </button>
-          )}
-        </span>
-      </div>
+      <ScreenHead
+        {...pane}
+        view="computer"
+        state={
+          state === "connected"
+            ? [via === "retrying" ? t("relay · retrying") : via && t(via), stats && `${stats.fps} fps`, stats && `${stats.mbps.toFixed(1)} Mbps`].filter(Boolean).join(" · ")
+            : state === "closed"
+              ? t("disconnected")
+              : state === "again"
+                ? t("reconnecting…")
+                : t("connecting…")
+        }
+        hint={state === "connected" ? t("How the screen travels (direct: straight to the device; relay: through loom), frames drawn and data received in the last second") : undefined}
+        groups={[screens, tools]}
+      />
       {typing && (
         <form
           className="browser-type"

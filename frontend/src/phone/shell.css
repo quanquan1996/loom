@@ -71,6 +71,12 @@ svg { width: 1em; height: 1em; display: block; flex: none; }
 #back { left: calc(1.4 * var(--u)); }
 #done { right: calc(1.4 * var(--u)); padding: 0 calc(1.4 * var(--u)); }
 #screen:not(.edit) #done { display: none; }
+/* To the computer's view; standing in a pane (PhoneDesk.tsx), the bar above has both. */
+#mode {
+  position: absolute; z-index: 30; top: calc(var(--top) + 0.6 * var(--u)); right: calc(1.4 * var(--u)); width: calc(3.2 * var(--u)); height: calc(3.2 * var(--u));
+  border-radius: 50%; display: grid; place-items: center; font-size: calc(1.7 * var(--u));
+}
+.edit #mode, :host(.framed) #mode, :host(.framed) #back { display: none; }
 .edit .it > .in { animation: jig 0.26s infinite alternate ease-in-out; }
 .edit .it:nth-child(2n) > .in { animation-delay: -0.13s; animation-duration: 0.29s; }
 @keyframes jig { from { transform: rotate(-1.3deg); } to { transform: rotate(1.3deg); } }
