@@ -251,7 +251,7 @@ function DeviceRow({
   wokenAt: number | undefined
   onWake: () => void
 }) {
-  // The connect button was tapped with VNC off: the panel says what to switch on.
+  // The connect button was tapped with the screen off: the panel says what to switch on.
   const [hint, setHint] = useState(false)
   useEffect(() => {
     if (!open || device.forward) setHint(false)
@@ -300,7 +300,7 @@ function DeviceRow({
         {device.online && (
           <button
             className={"device-quick" + (device.forward ? "" : " off")}
-            title={device.forward ? t("Open its screen over VNC") : t("Switch VNC on to open its screen")}
+            title={device.forward ? t("Open its screen") : t("Switch the remote screen on to open it")}
             aria-label={t("Open {name}'s screen", { name: device.name })}
             onClick={(e) => {
               e.stopPropagation()
@@ -320,7 +320,7 @@ function DeviceRow({
           {!device.online && device.wake && <WakeSetting wokenAt={wokenAt} onWake={onWake} />}
           <div className={"device-setting" + (hint ? " hint" : "")}>
             <span className="device-setting-label">
-              VNC
+              {t("Remote screen")}
               {p2p && via && (
                 <span
                   className={"device-link" + (via === "direct" ? " direct" : "")}
@@ -339,13 +339,13 @@ function DeviceRow({
               onBlur={keepPort}
               onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
               inputMode="numeric"
-              aria-label={t("VNC port")}
-              title={device.forward ? t("Switch VNC off to change the port") : t("The VNC port on the device; kept for next time")}
+              aria-label={t("Remote screen's port")}
+              title={device.forward ? t("Switch the remote screen off to change the port") : t("The remote screen's port on the device; kept for next time")}
             />
             <button
               role="switch"
               aria-checked={!!device.forward}
-              aria-label="VNC"
+              aria-label={t("Remote screen")}
               title={device.forward ? t("Open on port {port}; off after 30 idle minutes", { port: device.forward.port }) : t("Open port {port} to loom", { port })}
               className={"switch" + (device.forward ? " on" : "")}
               disabled={!device.forward && portNumber === null}
