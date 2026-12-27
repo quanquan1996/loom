@@ -1292,7 +1292,7 @@ class Win {
     let speed = { x: 0, y: 0, t: 0 }
     let wheel = { x: 0, y: 0 }
     let raf = 0
-    let taps = { t: 0, x: 0, y: 0, n: 0 }
+    let taps = { t: 0, x: 0, y: 0, n: 0, at: { x: 0, y: 0 } }
 
     const spot = (p: Pt) => {
       const r = this.box.getBoundingClientRect()
@@ -1370,7 +1370,7 @@ class Win {
         this.k = k
         return this.place()
       }
-      if (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 8) return
+      if (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 10) return
       moved = true
       clearTimeout(held)
       at.set(e.pointerId, { x: e.clientX, y: e.clientY })
@@ -1395,11 +1395,13 @@ class Win {
       }
       if (e.type === "pointercancel" || two || !this.meta) return
       if (!moved) {
-        const s = spot(p)
+        const again = !dragging && began - taps.t < 400 && Math.hypot(p.x - taps.x, p.y - taps.y) < 32
+        // A finger never lands twice on one spot, and a Mac takes two clicks
+        // a few points apart for two single ones: the second goes where the first did.
+        const s = again ? taps.at : spot(p)
         this.touchedAt = s.y
         if (dragging) return this.shell.send({ t: "tap", ...s, b: 2, n: 1 })
-        const again = began - taps.t < 350 && Math.hypot(p.x - taps.x, p.y - taps.y) < 24
-        taps = { t: e.timeStamp, x: p.x, y: p.y, n: again ? taps.n + 1 : 1 }
+        taps = { t: e.timeStamp, x: p.x, y: p.y, n: again ? taps.n + 1 : 1, at: s }
         dot(p)
         return this.shell.send({ t: "tap", ...s, b: 0, n: taps.n })
       }
