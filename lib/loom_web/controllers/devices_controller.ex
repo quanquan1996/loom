@@ -94,6 +94,25 @@ defmodule LoomWeb.DevicesController do
     end
   end
 
+  @doc "Whether the device has the remote screen's program; see `Loom.Nodes.Screen`."
+  def screen(conn, %{"id" => id}), do: node(conn, Nodes.Screen.check(id))
+
+  @doc "Install it there, or a newer one; the rest arrives over the lobby."
+  def install_screen(conn, %{"id" => id}) do
+    with {:ok, node} <- Nodes.Screen.install(id) do
+      Logger.info(
+        "Devices: #{LoomWeb.ClientAddress.of(conn)} installs the remote screen on #{node.name}"
+      )
+
+      json(conn, %{node: node})
+    else
+      {:error, reason} -> refuse(conn, reason)
+    end
+  end
+
+  defp node(conn, {:ok, node}), do: json(conn, %{node: node})
+  defp node(conn, {:error, reason}), do: refuse(conn, reason)
+
   defp remembered_port(id) do
     Enum.find_value(Nodes.list(), 5900, &(&1.id == id && &1.forward_port))
   end

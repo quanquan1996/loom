@@ -61,6 +61,12 @@ else
   echo "deploy: no Go toolchain; skipping loom-node (devices cannot be installed from this host)" >&2
 fi
 
+# The remote screen's programs (Loom.Nodes.Screen says which), built elsewhere:
+# devices get them from the release. A host without them has no Install button.
+if [ -d "$HOME/.loom/screen" ]; then
+  cp "$HOME"/.loom/screen/* priv/screen/
+fi
+
 # Skills that are not tied to loom-node, for both backends.
 for skills in "$HOME/.claude/skills" "$HOME/.codex/skills"; do
   for skill in skills/*/; do

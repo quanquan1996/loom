@@ -191,6 +191,20 @@ defmodule Loom.Nodes do
     end
   end
 
+  @doc "What `Loom.Nodes.Screen` found on a device: `{:ok, summary}`."
+  def put_screen(id, screen, server \\ @name),
+    do: GenServer.call(server, {:put_screen, id, screen})
+
+  @doc "The same, unless an install is under way: its progress is not to be written over."
+  def put_idle_screen(id, screen, server \\ @name),
+    do: GenServer.call(server, {:put_idle_screen, id, screen})
+
+  @doc """
+  Drop a device's connection, so that it connects again and reads its config.
+  Returns once it is gone; anything it was running for loom is stopped.
+  """
+  def reconnect(id, server \\ @name), do: GenServer.call(server, {:reconnect, id})
+
   @doc "Where the registry is kept."
   def path, do: Path.join(dir(), "nodes.json")
 
@@ -228,7 +242,8 @@ defmodule Loom.Nodes do
        seen: %{},
        codes: %{},
        misses: [],
-       forwards: %{}
+       forwards: %{},
+       screens: %{}
      }}
   end
 
@@ -470,6 +485,33 @@ defmodule Loom.Nodes do
     {:reply, reply, state}
   end
 
+  def handle_call({:put_screen, id, screen}, _from, state) do
+    with {:ok, node} <- fetch(id, state) do
+      state = put_in(state.screens[id], screen)
+      announce(node, state)
+      {:reply, {:ok, summary(node, state)}, state}
+    else
+      error -> {:reply, error, state}
+    end
+  end
+
+  def handle_call({:put_idle_screen, id, screen}, from, state) do
+    case state.screens[id] do
+      %{step: step} when step != nil -> {:reply, {:error, "it is being installed already"}, state}
+      _ -> handle_call({:put_screen, id, screen}, from, state)
+    end
+  end
+
+  def handle_call({:reconnect, id}, _from, state) do
+    with {:ok, node} <- fetch(id, state) do
+      state = drop_connection(id, state)
+      announce(node, state)
+      {:reply, :ok, state}
+    else
+      error -> {:reply, error, state}
+    end
+  end
+
   def handle_call({:lookup, name}, _from, state) do
     reply =
       case Enum.find(Map.values(state.nodes), &same_name?(&1.name, name)) do
@@ -580,6 +622,7 @@ defmodule Loom.Nodes do
     |> Map.put(:forward, forward_summary(state.forwards[node.id]))
     |> Map.put(:forward_port, Map.get(node, :forward_port) || 5900)
     |> Map.put(:wake, Loom.Nodes.Wake.command(node.name) != nil)
+    |> Map.put(:screen, state.screens[node.id])
   end
 
   defp remember_port(node, port, state) do

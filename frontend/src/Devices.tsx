@@ -6,13 +6,16 @@ import { deviceVia, type Via } from "./deviceVia"
 import { useP2p } from "./p2p"
 import {
   androidInstall,
+  checkScreen,
   createDevice,
   forwardOff,
   forwardOn,
   setForwardPort,
   wakeDevice,
   installCommands,
+  installScreen,
   type Device,
+  type DeviceScreen,
 } from "./api"
 import { t } from "./i18n"
 
@@ -108,6 +111,15 @@ export function DevicesDialog({
     }
   }
 
+  const putScreen = async (device: Device) => {
+    try {
+      onUpsert((await installScreen(device.id)).node)
+      setError(null)
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+
   return createPortal(
     <div className="modal-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal devices" role="dialog" aria-label={t("Devices")}>
@@ -138,6 +150,8 @@ export function DevicesDialog({
                     onVnc={() => onOpenDesktop(d)}
                     wokenAt={waking[d.id]}
                     onWake={() => void wake(d)}
+                    onCheck={() => checkScreen(d.id).then((r) => onUpsert(r.node))}
+                    onInstall={() => void putScreen(d)}
                   />
                   {install?.id === d.id && (
                     <InstallBox code={install.code} onDone={() => setInstall(null)} />
@@ -238,6 +252,8 @@ function DeviceRow({
   onVnc,
   wokenAt,
   onWake,
+  onCheck,
+  onInstall,
 }: {
   device: Device
   // Its settings are shown: one device at a time, opened by tapping its row.
@@ -250,7 +266,14 @@ function DeviceRow({
   // When a wake-up was last sent to it, if one was.
   wokenAt: number | undefined
   onWake: () => void
+  // Look whether the remote screen's program is there; put it there.
+  onCheck: () => Promise<void>
+  onInstall: () => void
 }) {
+  const screen = device.screen ?? null
+  const looking = useScreenCheck(device, open, onCheck)
+  // Nothing to switch on yet: the line is the Install button's.
+  const absent = !device.forward && (looking || screen?.state === "missing" || screen?.state === "blocked")
   // The connect button was tapped with the screen off: the panel says what to switch on.
   const [hint, setHint] = useState(false)
   useEffect(() => {
@@ -329,32 +352,100 @@ function DeviceRow({
                   {via === "direct" ? t("direct") : t("relay")}
                 </span>
               )}
-              {hint && <span className="device-hint">{t("Switch on to connect")}</span>}
+              {hint && !absent && <span className="device-hint">{t("Switch on to connect")}</span>}
             </span>
-            <input
-              className="device-port"
-              value={device.forward ? String(device.forward.port) : port}
-              disabled={!!device.forward}
-              onChange={(e) => setPort(e.target.value.trim())}
-              onBlur={keepPort}
-              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-              inputMode="numeric"
-              aria-label={t("Remote screen's port")}
-              title={device.forward ? t("Switch the remote screen off to change the port") : t("The remote screen's port on the device; kept for next time")}
-            />
-            <button
-              role="switch"
-              aria-checked={!!device.forward}
-              aria-label={t("Remote screen")}
-              title={device.forward ? t("Open on port {port}; off after 30 idle minutes", { port: device.forward.port }) : t("Open port {port} to loom", { port })}
-              className={"switch" + (device.forward ? " on" : "")}
-              disabled={!device.forward && portNumber === null}
-              onClick={() => onForward(device.forward ? null : portNumber)}
-            />
+            {!looking && <ScreenInstall screen={screen} onInstall={onInstall} />}
+            {!absent && (
+              <>
+                <input
+                  className="device-port"
+                  value={device.forward ? String(device.forward.port) : port}
+                  disabled={!!device.forward}
+                  onChange={(e) => setPort(e.target.value.trim())}
+                  onBlur={keepPort}
+                  onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                  inputMode="numeric"
+                  aria-label={t("Remote screen's port")}
+                  title={device.forward ? t("Switch the remote screen off to change the port") : t("The remote screen's port on the device; kept for next time")}
+                />
+                <button
+                  role="switch"
+                  aria-checked={!!device.forward}
+                  aria-label={t("Remote screen")}
+                  title={device.forward ? t("Open on port {port}; off after 30 idle minutes", { port: device.forward.port }) : t("Open port {port} to loom", { port })}
+                  className={"switch" + (device.forward ? " on" : "")}
+                  disabled={!device.forward && portNumber === null}
+                  onClick={() => onForward(device.forward ? null : portNumber)}
+                />
+              </>
+            )}
           </div>
+          {screen && !looking && <ScreenNote screen={screen} />}
         </div>
       )}
     </div>
+  )
+}
+
+/**
+ * Looks at an online device each time its settings are opened, and now and
+ * then while the user is over at the Mac allowing it. True until the first
+ * answer, for a system the program exists for.
+ */
+function useScreenCheck(device: Device, open: boolean, onCheck: () => Promise<void>) {
+  const [failed, setFailed] = useState(false)
+  const possible = ["darwin/arm64", "windows/amd64", "android/arm64"].includes(`${device.os}/${device.arch}`)
+  const watch = open && device.online && possible
+  const waiting = !!device.screen?.missing.length
+  useEffect(() => {
+    if (!watch) return
+    let timer: number | undefined
+    let gone = false
+    const look = () =>
+      onCheck()
+        .then(() => setFailed(false), () => setFailed(true))
+        .then(() => {
+          if (!gone && waiting) timer = window.setTimeout(look, 4000)
+        })
+    timer = window.setTimeout(look, waiting ? 4000 : 0)
+    return () => {
+      gone = true
+      window.clearTimeout(timer)
+    }
+  }, [watch, waiting]) // eslint-disable-line react-hooks/exhaustive-deps
+  return watch && !device.screen && !failed
+}
+
+/** Install, or Update while an older one is there; how far it is while at it. */
+function ScreenInstall({ screen, onInstall }: { screen: DeviceScreen | null; onInstall: () => void }) {
+  if (!screen || !(screen.step || screen.state === "missing" || screen.state === "outdated")) return null
+  const label =
+    screen.step === "sending" ? t("Sending…")
+    : screen.step === "installing" ? t("Installing…")
+    : screen.step === "connecting" ? t("Reconnecting…")
+    : screen.state === "outdated" ? t("Update")
+    : t("Install")
+  return (
+    <button className="device-wake" disabled={!!screen.step} onClick={onInstall}>
+      {label}
+    </button>
+  )
+}
+
+/** What the user has to do, or what went wrong. */
+function ScreenNote({ screen }: { screen: DeviceScreen }) {
+  if (screen.step) return null
+  const allow = screen.missing.map((m) => (m === "screen" ? t("Screen Recording") : t("Accessibility")))
+  const note =
+    screen.why === "admin" ? t("loom-node has to run as administrator on that PC first.")
+    : screen.why === "macos" ? t("Needs macOS 14 or later.")
+    : allow.length ? t("On that Mac, in System Settings → Privacy & Security, allow LoomMacScreen: {what}", { what: allow.join(t(", ")) })
+    : null
+  return (
+    <>
+      {note && <div className="device-panel-note">{note}</div>}
+      {screen.error && <div className="device-panel-note bad">{screen.error}</div>}
+    </>
   )
 }
 

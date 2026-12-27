@@ -59,3 +59,9 @@ npm-debug.log
 
 # loom-node binaries, built by `make -C node` (rel/deploy.sh).
 /priv/node/
+
+# The remote screen's programs, copied in by rel/deploy.sh; the scripts that
+# set them up are ours.
+/priv/screen/*
+!/priv/screen/*.sh
+!/priv/screen/*.ps1

@@ -561,6 +561,18 @@
   cursor: default;
 }
 
+.device-panel-note {
+  padding-bottom: 6px;
+  color: var(--fg-dim);
+  font-size: 0.846rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.device-panel-note.bad {
+  color: var(--red);
+}
+
 .device-port {
   flex: 0 0 auto;
   width: 3.8em;

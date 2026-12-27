@@ -46,5 +46,16 @@
   "seen just now": "刚刚在线",
   "seen {n}m ago": "{n} 分钟前在线",
   "seen {n}h ago": "{n} 小时前在线",
-  "seen {n}d ago": "{n} 天前在线"
+  "seen {n}d ago": "{n} 天前在线",
+  "Install": "安装",
+  "Update": "更新",
+  "Sending…": "正在发送…",
+  "Installing…": "正在安装…",
+  "Reconnecting…": "正在重新连接…",
+  "Screen Recording": "屏幕录制",
+  "Accessibility": "辅助功能",
+  ", ": "、",
+  "loom-node has to run as administrator on that PC first.": "需要先让那台电脑上的 loom-node 以管理员身份运行。",
+  "Needs macOS 14 or later.": "需要 macOS 14 或更高版本。",
+  "On that Mac, in System Settings → Privacy & Security, allow LoomMacScreen: {what}": "请在那台 Mac 的“系统设置 → 隐私与安全性”里，允许 LoomMacScreen 使用：{what}"
 }

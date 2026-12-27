@@ -1181,6 +1181,19 @@ export type Device = {
   forward_port: number
   // Loom has a command that wakes it (`~/.loom/wake.json`).
   wake?: boolean
+  // The remote screen's program there, once looked at (`Loom.Nodes.Screen`).
+  screen?: DeviceScreen | null
+}
+
+export type DeviceScreen = {
+  state: "unsupported" | "blocked" | "missing" | "outdated" | "ready" | null
+  // What stands in the way: loom-node without administrator rights, an old macOS.
+  why: "admin" | "macos" | null
+  // How far an install is, while one runs.
+  step: "sending" | "installing" | "connecting" | null
+  error: string | null
+  // What the user still has to allow, on the Mac itself.
+  missing: ("screen" | "control")[]
 }
 
 // The server words its refusals ("there is already a device called mac", "that
@@ -1247,6 +1260,16 @@ export function forwardOff(id: string): Promise<{ node: Device }> {
 /** Send an offline device its wake-up; it is awake once it shows as online. */
 export function wakeDevice(id: string): Promise<void> {
   return apiCall(`/api/devices/${id}/wake`, { method: "POST" })
+}
+
+/** Look whether an online device has the remote screen's program. */
+export function checkScreen(id: string): Promise<{ node: Device }> {
+  return apiCall(`/api/devices/${id}/screen`, { method: "GET" })
+}
+
+/** Install it there, or a newer one; how it goes arrives as the device's `screen`. */
+export function installScreen(id: string): Promise<{ node: Device }> {
+  return apiCall(`/api/devices/${id}/screen`, { method: "POST" })
 }
 
 /** A new install code for a device; using it replaces the device's token. */
