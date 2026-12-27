@@ -7,10 +7,12 @@ import { getToken } from './api'
 import { DeviceWindow } from './DeviceWindow'
 import { windowDevice } from './popOut'
 import { registerWorker } from './push'
+import { keepFresh } from './fresh'
 import { fitToKeyboard } from './viewport'
 
 fitToKeyboard()
 registerWorker()
+keepFresh()
 
 // A device's screen in a window of its own; signed out, the usual sign-in.
 const device = getToken() ? windowDevice() : null

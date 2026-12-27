@@ -78,7 +78,7 @@ export function usePullReload(
  * keeps showing an old build — iOS gives it no reload button of its own.
  * Nothing is signed out: the token and drafts in localStorage stay.
  */
-async function hardReload() {
+export async function hardReload() {
   const urls = [
     location.href,
     ...Array.from(
