@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { AndroidDesk } from "./AndroidDesk"
 import { PhoneDesk } from "./PhoneDesk"
 import { Screen } from "./Screen"
 import type { PaneProps, View } from "./ScreenHead"
@@ -7,13 +8,15 @@ import type { PaneProps, View } from "./ScreenHead"
 const VIEW_KEY = "loom_screen_view_"
 
 /**
- * A computer's screen, in one of its two views. Until one is picked by hand, a
- * phone gets the phone's and anything else the computer's; a pick is kept, for
- * this device in this browser.
+ * A device's screen, in one of its two views: a computer as itself or as a
+ * phone, an Android phone as itself or as a desktop. Until one is picked by
+ * hand, a phone gets the phone's and anything else the computer's; a pick is
+ * kept, for this device in this browser.
  */
 export function DeviceScreen(props: PaneProps) {
   const { device, narrow, onClose } = props
-  const both = device.os === "darwin" || device.os === "windows"
+  const android = device.os === "android"
+  const both = android || device.os === "darwin" || device.os === "windows"
   const [view, setView] = useState<View>(() => {
     if (!both) return "computer"
     const picked = localStorage.getItem(VIEW_KEY + device.id)
@@ -29,6 +32,11 @@ export function DeviceScreen(props: PaneProps) {
     setView(v)
   }
 
+  if (android) {
+    if (view === "phone") return <Screen {...props} view="phone" onView={pick} />
+    // A program there from before it had a desktop: the phone's own screen.
+    return <AndroidDesk {...props} onView={pick} onOld={() => setView("phone")} />
+  }
   if (view === "phone")
     return (
       <PhoneDesk

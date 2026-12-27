@@ -5,7 +5,7 @@ import { t } from "./i18n"
 import { popOut } from "./popOut"
 import { Popup } from "./SessionMenu"
 
-/** How a computer is shown: its own desktop, or as a phone (PhoneDesk.tsx). */
+/** How a device is shown: a desktop (a phone's is AndroidDesk.tsx), or a phone (a computer's is PhoneDesk.tsx). */
 export type View = "computer" | "phone"
 
 /** What the pane around a device's screen gives its head. */
