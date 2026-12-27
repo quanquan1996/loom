@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect } from "react"
 import type { DesktopTarget } from "./Browser"
+import { PaneGuard } from "./PaneGuard"
 import "./settings"
 import "./App.css"
 import "./theme.css"
@@ -23,9 +24,11 @@ export function DeviceWindow({ device }: { device: DesktopTarget }) {
   return (
     <div className="app maximized side-open device-window">
       <div className="side-column desktop-side">
-        <Suspense fallback={null}>
-          {device.port === SCREEN_PORT ? <Screen {...props} /> : <Browser {...props} />}
-        </Suspense>
+        <PaneGuard onClose={close}>
+          <Suspense fallback={null}>
+            {device.port === SCREEN_PORT ? <Screen {...props} /> : <Browser {...props} />}
+          </Suspense>
+        </PaneGuard>
       </div>
     </div>
   )

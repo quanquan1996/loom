@@ -10,6 +10,7 @@ import type { TreeNav } from "./FileBrowser"
 import { KeyHelp, useGlobalKey, useKeys, WhichKey, type Keymap } from "./keys"
 import { Login } from "./Login"
 import { usePush, useVisible } from "./push"
+import { PaneGuard } from "./PaneGuard"
 import { ProjectDialog } from "./Projects"
 import { SettingsDialog } from "./Settings"
 import { SignInRequest } from "./SignIn"
@@ -1119,47 +1120,51 @@ function App() {
 
         {side === "browser" && (
           <div className="side-column">
-            <Suspense fallback={null}>
-              <Browser
-                narrow={narrow}
-                maximized={maximized}
-                onToggleMaximized={toggleFull}
-                onClose={() => setSide(null)}
-              />
-            </Suspense>
+            <PaneGuard onClose={() => setSide(null)}>
+              <Suspense fallback={null}>
+                <Browser
+                  narrow={narrow}
+                  maximized={maximized}
+                  onToggleMaximized={toggleFull}
+                  onClose={() => setSide(null)}
+                />
+              </Suspense>
+            </PaneGuard>
           </div>
         )}
 
         {side === "desktop" && desktop && (
           <div className="side-column desktop-side">
-            <Suspense fallback={null}>
-              {phoneDesk === "on" ? (
-                <PhoneDesk
-                  key={desktop.id}
-                  device={desktop}
-                  onDesktop={(back) => setPhoneDesk(back ? "behind" : null)}
-                  onClose={() => setSide(null)}
-                />
-              ) : desktop.port === SCREEN_PORT ? (
-                <Screen
-                  key={desktop.id}
-                  device={desktop}
-                  narrow={narrow}
-                  maximized={maximized}
-                  onToggleMaximized={toggleFull}
-                  onClose={() => (phoneDesk === "behind" ? setPhoneDesk("on") : setSide(null))}
-                />
-              ) : (
-                <Browser
-                  key={desktop.id}
-                  device={desktop}
-                  narrow={narrow}
-                  maximized={maximized}
-                  onToggleMaximized={toggleFull}
-                  onClose={() => setSide(null)}
-                />
-              )}
-            </Suspense>
+            <PaneGuard key={desktop.id} onClose={() => setSide(null)}>
+              <Suspense fallback={null}>
+                {phoneDesk === "on" ? (
+                  <PhoneDesk
+                    key={desktop.id}
+                    device={desktop}
+                    onDesktop={(back) => setPhoneDesk(back ? "behind" : null)}
+                    onClose={() => setSide(null)}
+                  />
+                ) : desktop.port === SCREEN_PORT ? (
+                  <Screen
+                    key={desktop.id}
+                    device={desktop}
+                    narrow={narrow}
+                    maximized={maximized}
+                    onToggleMaximized={toggleFull}
+                    onClose={() => (phoneDesk === "behind" ? setPhoneDesk("on") : setSide(null))}
+                  />
+                ) : (
+                  <Browser
+                    key={desktop.id}
+                    device={desktop}
+                    narrow={narrow}
+                    maximized={maximized}
+                    onToggleMaximized={toggleFull}
+                    onClose={() => setSide(null)}
+                  />
+                )}
+              </Suspense>
+            </PaneGuard>
           </div>
         )}
 
