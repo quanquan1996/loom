@@ -1,0 +1,159 @@
+import { useEffect, useRef, useState } from "react"
+import { createPortal } from "react-dom"
+import type { DesktopTarget } from "./Browser"
+import { reportVia } from "./deviceVia"
+import { t } from "./i18n"
+import { phoneLine, type LineState, type PhoneLine } from "./phoneLine"
+import { Shell, type App, type Shown } from "./phone/shell"
+
+// The Mac's icons, kept between visits: an app's file time is part of the name.
+const ICONS = "loom-phone-icons"
+const iconUrl = (id: string, rev: string) => `/phone-icon/${encodeURIComponent(id)}/${rev}`
+
+/**
+ * A Mac as a phone (`phone/shell.ts`): over the whole window, a home screen of
+ * its apps, each opened on a display of its own there (loom-mac-screen's
+ * Desk.swift), while the Mac's own desktop stays as it is. For a phone, in
+ * place of the picture of the desktop (Screen.tsx), which is an icon in it.
+ */
+export function PhoneDesk({ device, onDesktop, onClose }: { device: DesktopTarget; onDesktop: (back: boolean) => void; onClose: () => void }) {
+  const at = useRef<HTMLDivElement>(null)
+  const line = useRef<PhoneLine | null>(null)
+  const [state, setState] = useState<LineState>("connecting")
+  const [error, setError] = useState<string | null>(null)
+  const leave = useRef({ onDesktop, onClose })
+  leave.current = { onDesktop, onClose }
+
+  useEffect(() => {
+    const el = at.current!
+    if (typeof VideoDecoder === "undefined") return leave.current.onDesktop(false)
+    let l: PhoneLine | null = null
+    let again = false
+    const key = (code: string, down: boolean) => l?.input({ t: "key", code, down })
+    const combo = (...codes: string[]) => {
+      codes.forEach((c) => key(c, true))
+      codes.reverse().forEach((c) => key(c, false))
+    }
+    const shell = new Shell(el, device.name, device.id, {
+      ask: (b) => l?.ask(b),
+      key,
+      text: (s) => l?.input({ t: "text", s }),
+      paste: () => {
+        // Asked for in the tap, or Safari won't. Refused, the Mac's own clipboard is pasted.
+        void Promise.resolve(navigator.clipboard?.readText?.())
+          .catch(() => "")
+          .then((s) => {
+            if (s) l?.paste(s)
+            combo("MetaLeft", "KeyV")
+          })
+      },
+      redraw: () => l?.redraw(),
+      desktop: () => leave.current.onDesktop(true),
+      exit: () => leave.current.onClose(),
+    })
+
+    const icons = async (apps: App[]) => {
+      const box = await caches.open(ICONS).catch(() => null)
+      const show = (id: string, b: Blob) => shell.setIcon(id, URL.createObjectURL(b))
+      const missing: string[] = []
+      await Promise.all(
+        apps.map(async (a) => {
+          const hit = await box?.match(iconUrl(a.id, a.rev))
+          if (hit) show(a.id, await hit.blob())
+          else missing.push(a.id)
+        }),
+      )
+      if (missing.length) l?.ask({ t: "icons", ids: missing })
+    }
+    const icon = async (id: string, rev: string, png: string) => {
+      const b = new Blob([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], { type: "image/png" })
+      shell.setIcon(id, URL.createObjectURL(b))
+      const box = await caches.open(ICONS).catch(() => null)
+      await box?.put(iconUrl(id, rev), new Response(b)).catch(() => {})
+    }
+
+    l = phoneLine(device, {
+      size: () => {
+        const v = shell.view()
+        // The Mac makes windows 600 points wide, 30 under the display's top (its menu bar's).
+        const h = Math.round((600 * v.height) / Math.max(1, v.width) / 2) * 2
+        return { width: 1200, height: Math.min(1500, Math.max(900, h + 30)) }
+      },
+      desk: (m) => {
+        if (m.t === "hello") {
+          l?.ask({ t: "apps" })
+          if (again) shell.rejoined()
+          again = true
+        } else if (m.t === "apps") {
+          const apps = m.apps as App[]
+          shell.setApps(apps)
+          void icons(apps)
+        } else if (m.t === "icon") void icon(m.id as string, m.rev as string, m.png as string)
+        else if (m.t === "shown") {
+          setError(null)
+          shell.shown(m as unknown as Shown)
+        } else if (m.t === "gone") shell.closed(m.id as string)
+        else if (m.t === "failed") shell.failed(m.id as string)
+      },
+      frame: (f) => shell.frame(f),
+      state: (s, via) => {
+        setState(s)
+        if (s === "connected") setError(null)
+        shell.setLink(via === "direct" ? t("direct") : via === "relay" ? t("relay") : s === "connected" ? "" : t("reconnecting…"))
+        reportVia(device.id, via)
+      },
+      error: setError,
+      old: () => leave.current.onDesktop(false),
+    })
+    line.current = l
+
+    // The keyboard: Safari keeps the page's height and tells by the visual
+    // viewport, Android shrinks the page. The shell keeps its size in both.
+    const vv = window.visualViewport
+    let width = 0
+    let height = 0
+    let settled: number | undefined
+    const fit = () => {
+      const typing = !!el.shadowRoot?.activeElement
+      const seen = Math.min(vv ? vv.height : innerHeight, innerHeight)
+      if (innerWidth !== width || innerHeight > height || !typing) {
+        if (innerWidth !== width || innerHeight !== height) {
+          width = innerWidth
+          height = innerHeight
+          el.style.height = height + "px"
+          shell.resize()
+          clearTimeout(settled)
+          settled = window.setTimeout(() => l?.settle(), 400)
+        }
+      }
+      shell.keyboard(typing && height - seen > 120 ? seen : null)
+    }
+    fit()
+    vv?.addEventListener("resize", fit)
+    window.addEventListener("resize", fit)
+    return () => {
+      vv?.removeEventListener("resize", fit)
+      window.removeEventListener("resize", fit)
+      clearTimeout(settled)
+      l?.close()
+      line.current = null
+      shell.destroy()
+      reportVia(device.id, null)
+    }
+  }, [device])
+
+  const note =
+    state === "off" ? t("Unused for a while, or switched off.") : state === "lost" ? t("Couldn't get the screen back") : state !== "connected" ? (state === "again" ? t("reconnecting…") : t("connecting…")) : error
+  return createPortal(
+    <>
+      <div className="phone-desk" ref={at} />
+      {note && (
+        <div className="phone-note" role="status">
+          {note}
+          {(state === "off" || state === "lost") && <button onClick={() => line.current?.again()}>{t("Connect again")}</button>}
+        </div>
+      )}
+    </>,
+    document.body,
+  )
+}

@@ -1,0 +1,281 @@
+// The line to a Mac's phone desktop (loom-mac-screen's Desk.swift): the screen
+// protocol of Screen.tsx, on the same port, with one message first that asks
+// for the phone's desktop, and two of its own (ask, desk). Its pictures are
+// handed on as they are decoded, for shell.ts to draw where they belong.
+
+import { forwardOn, getToken } from "./api"
+import type { DesktopTarget } from "./Browser"
+import { goodbye, lineKind, openDevice, openRelay, rejoiner, within, RETRY_MS, SWITCHED_OFF, type DeviceLink } from "./deviceLink"
+import { p2pOn, refreshP2p, subscribeP2p } from "./p2p"
+
+const CONFIG = 1
+const FRAME = 2
+const ERROR = 3
+const CLIPBOARD = 4
+const DESK = 6
+const INPUT = 10
+const KEYFRAME = 11
+const SETTINGS = 12
+const PASTE = 13
+const ACK = 14
+const PHONE = 15
+const ASK = 16
+
+// How long an open line may stay without a word from the phone's desktop
+// before it is taken for a program too old to have one.
+const HELLO_MS = 6000
+
+export type LineState = "connecting" | "connected" | "again" | "off" | "lost"
+
+export type PhoneLine = {
+  ask: (body: object) => void
+  input: (body: object) => void
+  paste: (text: string) => void
+  redraw: () => void
+  /** The display again, its shape having changed. */
+  settle: () => void
+  /** By hand, after it was given up or switched off. */
+  again: () => void
+  close: () => void
+}
+
+export function phoneLine(
+  device: DesktopTarget,
+  on: {
+    /** The Mac's display for the phone, in points. */
+    size: () => { width: number; height: number }
+    desk: (m: Record<string, unknown> & { t: string }) => void
+    frame: (f: VideoFrame) => void
+    state: (s: LineState, via: "direct" | "relay" | null) => void
+    /** Why there is no picture, in the Mac's words. */
+    error: (message: string) => void
+    /** The program there has no phone desktop. */
+    old: () => void
+  },
+): PhoneLine {
+  const proto = location.protocol === "https:" ? "wss:" : "ws:"
+  const url = `${proto}//${location.host}/devices/${device.id}/forward?token=${encodeURIComponent(getToken() ?? "")}`
+  let gone = false
+  let link: DeviceLink | null = null
+  let channel: WebSocket | RTCDataChannel | null = null
+  let config: VideoDecoderConfig | null = null
+  let needKey = true
+  let pending = new Uint8Array(0)
+  let retry: number | undefined
+  let hello: number | undefined
+  let tries = 0
+  let touched = 0
+  let greeted = false
+  let settle = () => {}
+
+  const out = (type: number, body?: object | Uint8Array) => {
+    const ch = channel
+    if (!ch || (ch.readyState !== "open" && ch.readyState !== WebSocket.OPEN)) return
+    const payload = body instanceof Uint8Array ? body : body ? new TextEncoder().encode(JSON.stringify(body)) : new Uint8Array()
+    const m = new Uint8Array(5 + payload.length)
+    m[0] = type
+    new DataView(m.buffer).setUint32(1, payload.length)
+    m.set(payload, 5)
+    ch.send(m)
+    // Peer to peer, loom doesn't see the user at work: tell it, now and then.
+    if ((type === INPUT || type === ASK) && link?.via === "direct" && Date.now() - touched > 60_000) {
+      touched = Date.now()
+      if (link.ws.readyState === WebSocket.OPEN) link.ws.send(JSON.stringify({ type: "touch" }))
+    }
+  }
+
+  // A decoder that failed is closed for good; the next starts from a keyframe.
+  const makeDecoder = (): VideoDecoder =>
+    new VideoDecoder({
+      output: (f) => {
+        if (!gone) on.frame(f)
+        f.close()
+      },
+      error: () => {
+        if (gone) return
+        decoder = makeDecoder()
+        if (config) decoder.configure(config)
+        needKey = true
+        out(KEYFRAME)
+      },
+    })
+  let decoder = makeDecoder()
+
+  const json = (b: Uint8Array) => JSON.parse(new TextDecoder().decode(b))
+  const handle = (type: number, body: Uint8Array) => {
+    if (type === CONFIG) {
+      const c = json(body) as { codec: string; width: number; height: number }
+      if (config && config.codec === c.codec && config.codedWidth === c.width && config.codedHeight === c.height) return
+      config = { codec: c.codec, codedWidth: c.width, codedHeight: c.height, optimizeForLatency: true }
+      if (decoder.state === "closed") decoder = makeDecoder()
+      decoder.configure(config)
+      needKey = true
+    } else if (type === FRAME) {
+      out(ACK, body.subarray(1, 9))
+      const key = (body[0] & 1) === 1
+      // Before the phone's desktop answers, it is the Mac's own screen.
+      if (!greeted || decoder.state !== "configured" || (needKey && !key)) return
+      needKey = false
+      const pts = Number(new DataView(body.buffer, body.byteOffset + 1, 8).getBigInt64(0))
+      decoder.decode(new EncodedVideoChunk({ type: key ? "key" : "delta", timestamp: pts, data: body.subarray(9) }))
+    } else if (type === ERROR) {
+      if (greeted) on.error((json(body) as { message: string }).message)
+    } else if (type === DESK) {
+      const m = json(body)
+      if (m.t !== "hello") return on.desk(m)
+      greeted = true
+      clearTimeout(hello)
+      rejoin.made()
+      settle()
+      on.state("connected", link?.via ?? null)
+      on.desk(m)
+    } else if (type === CLIPBOARD) {
+      if (!document.hasFocus()) return
+      navigator.clipboard?.writeText((json(body) as { text: string }).text).catch(() => {})
+    }
+  }
+
+  const onData = (chunk: Uint8Array) => {
+    let buf = chunk
+    if (pending.length) {
+      buf = new Uint8Array(pending.length + chunk.length)
+      buf.set(pending)
+      buf.set(chunk, pending.length)
+    }
+    let at = 0
+    while (buf.length - at >= 5) {
+      const n = new DataView(buf.buffer, buf.byteOffset + at + 1, 4).getUint32(0)
+      if (buf.length - at - 5 < n) break
+      handle(buf[at], buf.subarray(at + 5, at + 5 + n))
+      at += 5 + n
+    }
+    pending = buf.slice(at)
+  }
+
+  const drop = (l: DeviceLink | null) => {
+    l?.ws.close()
+    l?.pc?.close()
+  }
+
+  const attach = (l: DeviceLink) => {
+    const old = link
+    link = l
+    const ch = l.chan
+    ch.binaryType = "arraybuffer"
+    channel = ch
+    pending = new Uint8Array(0)
+    needKey = true
+    greeted = false
+    settle = () => {}
+    const ready = async () => {
+      out(PHONE)
+      clearTimeout(hello)
+      hello = window.setTimeout(() => !gone && channel === ch && !greeted && on.old(), HELLO_MS)
+      const line = await lineKind(l)
+      if (gone || channel !== ch) return
+      settle = () => {
+        if (channel !== ch) return
+        out(SETTINGS, { line, display: "own", ...on.size() })
+        out(KEYFRAME)
+      }
+      if (greeted) settle()
+      drop(old)
+    }
+    if (ch.readyState === "open" || ch.readyState === WebSocket.OPEN) void ready()
+    else ch.addEventListener("open", () => void ready())
+    ch.addEventListener("message", (e) => {
+      const data = (e as MessageEvent).data
+      if (channel === ch && typeof data !== "string") onData(new Uint8Array(data as ArrayBuffer))
+    })
+    const ended = async () => {
+      if (gone || channel !== ch) return
+      channel = null
+      clearTimeout(hello)
+      const reason = await goodbye(l)
+      drop(l)
+      if (gone || link !== l) return
+      link = null
+      if (reason === SWITCHED_OFF) return on.state("off", null)
+      on.state("again", null)
+      rejoin.lost()
+    }
+    ch.addEventListener("close", () => void ended())
+    if (l.via === "direct") l.ws.addEventListener("close", () => void ended())
+  }
+
+  // Relayed with P2P on: a direct channel tried for in the background.
+  const later = () => {
+    clearTimeout(retry)
+    if (gone || !p2pOn() || link?.via !== "relay") return
+    retry = window.setTimeout(upgrade, RETRY_MS[Math.min(tries++, RETRY_MS.length - 1)])
+  }
+  const upgrade = async () => {
+    if (gone || link?.via !== "relay") return
+    const l = await openDevice(url, false).catch(() => null)
+    if (gone || link?.via !== "relay") return drop(l)
+    if (l) attach(l)
+    else later()
+  }
+  const online = () => {
+    tries = 0
+    if (link?.via === "relay") void upgrade()
+  }
+  window.addEventListener("online", online)
+  const unsubscribe = subscribeP2p(() => {
+    if (!p2pOn() && link && link.via !== "relay") {
+      const old = link
+      channel = null
+      link = null
+      drop(old)
+      connect()
+    } else if (p2pOn()) online()
+  })
+
+  const connect = () => {
+    within(1500, refreshP2p())
+      .catch(() => {})
+      .then(() => (p2pOn() ? openDevice(url) : openRelay(url)))
+      .then(
+        (l) => {
+          if (gone || !l) return drop(l)
+          attach(l)
+          later()
+        },
+        () => {
+          if (gone) return
+          on.state("again", null)
+          rejoin.lost()
+        },
+      )
+  }
+  const rejoin = rejoiner(device, connect, () => on.state("lost", null))
+  connect()
+
+  return {
+    ask: (b) => out(ASK, b),
+    input: (b) => out(INPUT, b),
+    paste: (text) => out(PASTE, { text }),
+    redraw: () => out(KEYFRAME),
+    settle: () => settle(),
+    again: () => {
+      on.state("again", null)
+      void within(10_000, forwardOn(device.id, device.port ?? 5960))
+        .catch(() => {})
+        .then(() => !gone && !link && connect())
+    },
+    close: () => {
+      out(ASK, { t: "leave" })
+      gone = true
+      clearTimeout(retry)
+      clearTimeout(hello)
+      rejoin.stop()
+      window.removeEventListener("online", online)
+      unsubscribe()
+      channel = null
+      // The last word gets a moment to leave.
+      const l = link
+      setTimeout(() => drop(l), 300)
+      if (decoder.state !== "closed") decoder.close()
+    },
+  }
+}
