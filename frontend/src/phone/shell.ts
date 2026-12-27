@@ -13,6 +13,9 @@ import { lang, t } from "../i18n"
 export type App = { id: string; name: string; rev: string; kind: string; running: boolean }
 export type Shown = { id: string; title: string; window: number; windows: { id: number; title: string }[]; width: number; height: number }
 
+/** Whether what a finger is on is a place to type in, and which part of the window that is (0…1). */
+export type Field = { n: number; on?: boolean; at?: [number, number, number, number] }
+
 /** What the shell asks of the line to the Mac. */
 export type Host = {
   /** To the Mac's phone desktop (Desk.swift). */
@@ -21,6 +24,8 @@ export type Host = {
   text: (s: string) => void
   /** This phone's clipboard onto the Mac's, then its paste key. */
   paste: () => void
+  /** Its copy (or cut) key, and what that copies onto this phone's clipboard too. */
+  copy: (cut: boolean) => void
   /** A whole picture, now. */
   redraw: () => void
   /** The Mac's own desktop instead, in the usual pane. */
@@ -33,6 +38,7 @@ export type Host = {
 export type Os = "mac" | "windows"
 
 const W = 393
+const APPLE_TOUCH = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1)
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!)
@@ -195,7 +201,7 @@ export class Shell {
         <button id="back" class="glass">${ICON.back}Loom</button><button id="mode" class="glass" title="${t("As a computer")}">${ICON.desk}</button><button id="done" class="glass">${t("Done")}</button></div>
       <div id="veil"></div><div id="search" hidden></div><div id="sw" hidden></div><div id="wins"></div>
       <div id="keys" hidden></div><textarea id="type" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"></textarea>
-      <div id="shade" hidden></div><div id="sheet" hidden></div></div>`
+      <div id="call" hidden></div><div id="shade" hidden></div><div id="sheet" hidden></div></div>`
     this.el = this.$("#screen")
     this.el.classList.toggle("win-icons", this.win)
     try {
@@ -386,6 +392,7 @@ export class Shell {
   keyboard(top: number | null) {
     if (top === this.kb) return
     this.kb = top
+    if (top === null) this.callout(null)
     this.el.classList.toggle("keysup", top !== null)
     const bar = this.$("#keys")
     bar.hidden = top === null || !this.cur
@@ -395,6 +402,88 @@ export class Shell {
       this.$("#type").blur()
     }
     this.cur?.layout()
+  }
+
+  // ---- typing
+
+  field(m: Field) {
+    this.cur?.said(m)
+  }
+
+  /** After a tap: whether typing goes anywhere now, and whether the tap was on that. */
+  typing(on: boolean, here: boolean) {
+    if (on) return here ? this.cur?.late() : undefined
+    // As on a phone: what was tapped is no field, and the keyboard goes.
+    if (this.kb !== null) this.$("#type").blur()
+  }
+
+  /** Whether the keys go to the window now. */
+  get up() {
+    return this.root.activeElement?.id === "type"
+  }
+
+  /** The keyboard, from within a click: Safari brings it up for nothing less. */
+  raise() {
+    const f = this.$("#type")
+    // Focused with no keyboard (it was refused then), focusing again would do nothing.
+    if (this.up && this.kb === null) f.blur()
+    f.focus({ preventScroll: true })
+  }
+
+  /** The Mac said too late that a field was tapped, and the keyboard needs one more tap. */
+  hint(w: HTMLElement) {
+    // Elsewhere than on iOS the tap still counts for a while.
+    if (!APPLE_TOUCH && navigator.userActivation?.isActive) return this.raise()
+    const b = w.querySelector<HTMLElement>('[data-b="keys"]')
+    b?.animate([{ transform: "none" }, { transform: "scale(1.25)", color: "#fff" }, { transform: "none" }], { duration: 420, iterations: 3 })
+  }
+
+  /** The small menu over a field, at `p` (CSS pixels), for the caret or for what is selected; null: away with it. */
+  callout(p: Pt | null, what: "caret" | "selection" = "caret", spot?: Pt) {
+    const c = this.$("#call")
+    c.hidden = !p
+    if (!p) return
+    const cmd = this.win ? "ControlLeft" : "MetaLeft"
+    const all: [string, () => void][] =
+      what === "caret"
+        ? [
+            [
+              t("Select"),
+              () => {
+                if (spot) for (const n of [1, 2]) this.host.ask({ t: "tap", ...spot, b: 0, n })
+                this.callout(p, "selection")
+              },
+            ],
+            [
+              t("Select all"),
+              () => {
+                for (const d of [true, false]) for (const k of d ? [cmd, "KeyA"] : ["KeyA", cmd]) this.host.key(k, d)
+                this.callout(p, "selection")
+              },
+            ],
+            [t("Paste"), () => this.host.paste()],
+          ]
+        : [
+            [t("Cut"), () => this.host.copy(true)],
+            [t("Copy"), () => this.host.copy(false)],
+            [t("Paste"), () => this.host.paste()],
+          ]
+    c.replaceChildren(
+      ...all.map(([name, run]) => {
+        const b = document.createElement("button")
+        b.textContent = name
+        b.onclick = () => {
+          c.hidden = true
+          run()
+          if (!this.up) this.raise()
+        }
+        return b
+      }),
+    )
+    const s = this.el.getBoundingClientRect()
+    const above = p.y - s.top - 46 - c.offsetHeight
+    c.style.left = clamp(p.x - s.left - c.offsetWidth / 2, 8, s.width - c.offsetWidth - 8) + "px"
+    c.style.top = (above > 50 ? above : p.y - s.top + 34) + "px"
   }
 
   // ---- the home screen
@@ -636,7 +725,16 @@ export class Shell {
 
     // A tap acts as the finger lifts, and the browser's click follows, on
     // whatever is there by then: a sheet the tap opened must not take it.
-    this.el.addEventListener("pointerdown", () => (this.tapped = null), true)
+    this.el.addEventListener(
+      "pointerdown",
+      (e) => {
+        this.tapped = null
+        if (!at(e).closest("#call")) this.callout(null)
+      },
+      true,
+    )
+    // The field keeps the focus, or the keyboard would go.
+    this.$("#call").addEventListener("mousedown", (e) => e.preventDefault())
     this.el.addEventListener(
       "click",
       (e) => {
@@ -1117,6 +1215,7 @@ export class Shell {
       }
       const keys = rows[Number(b.dataset.i)][2]
       if (!keys.length) return this.host.paste()
+      if (keys[1] === "KeyC") return this.host.copy(false)
       for (const k of keys) this.host.key(k, true)
       for (const k of [...keys].reverse()) this.host.key(k, false)
     })
@@ -1185,6 +1284,13 @@ class Win {
   private oy = 0
   private least = 1
   private touchedAt = 0.3
+  /** The finger's number, and what the Mac said of the spot under it. */
+  private n = 0
+  private on: boolean | undefined
+  /** Fields it told of in this window, for when its answer comes late. */
+  private fields: { window: number; at: [number, number, number, number] }[] = []
+  /** A tap whose click came before its answer. */
+  private waits = false
   private fling = 0
   x: Spring
   y: Spring
@@ -1260,6 +1366,30 @@ class Win {
     this.shade()
   }
 
+  said(m: Field) {
+    if (m.on && m.at && this.meta) {
+      const window = this.meta.window
+      const at = m.at
+      this.fields = [{ window, at }, ...this.fields.filter((f) => f.window !== window || Math.abs(f.at[1] - at[1]) > 0.01 || Math.abs(f.at[0] - at[0]) > 0.01)].slice(0, 12)
+    }
+    if (m.n !== this.n) return
+    this.on = m.on
+    if (m.on) this.late()
+  }
+
+  /** The tap before was on a field after all. */
+  late() {
+    if (!this.waits) return
+    this.waits = false
+    if (!this.shell.up) this.shell.hint(this.el)
+  }
+
+  private isField(p: Pt): boolean {
+    const m = this.meta
+    if (this.on !== undefined || !m) return !!this.on
+    return this.fields.some(({ window, at: [x, y, w, h] }) => window === m.window && p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h)
+  }
+
   show(m: Shown) {
     const same = this.meta && this.meta.width === m.width && this.meta.height === m.height
     this.meta = m
@@ -1323,6 +1453,10 @@ class Win {
    * A tap clicks where it lands; held and let go is the other button, held
    * and moved drags. One finger scrolls (first the picture, where it is
    * larger than its box, then what is in the window), two zoom.
+   *
+   * On a place to type in it is as on a phone: a tap brings the keyboard up,
+   * held puts the caret there and offers its menu, held and moved selects. The
+   * Mac says which it is while the finger is still down (`touch`, `said`).
    */
   private fingers() {
     const at = new Map<number, Pt>()
@@ -1335,6 +1469,7 @@ class Win {
     let speed = { x: 0, y: 0, t: 0 }
     let wheel = { x: 0, y: 0 }
     let raf = 0
+    let was: Pt | null = null
     let taps = { t: 0, x: 0, y: 0, n: 0, at: { x: 0, y: 0 } }
 
     const spot = (p: Pt) => {
@@ -1390,16 +1525,28 @@ class Win {
       }
       start = { x: e.clientX, y: e.clientY }
       began = e.timeStamp
-      moved = two = dragging = false
+      moved = two = dragging = caret = false
+      this.waits = false
+      this.on = undefined
+      if (e.pointerType !== "mouse") this.shell.send({ t: "touch", n: ++this.n, ...spot(start) })
       speed = { x: 0, y: 0, t: e.timeStamp }
       held = window.setTimeout(() => {
         if (moved || two || at.size !== 1) return
         dragging = true
         navigator.vibrate?.(10)
         dot(start)
+        const s = spot(start)
+        if (e.pointerType === "mouse" || !this.isField(s)) return
+        caret = true
+        this.touchedAt = s.y
+        this.shell.send({ t: "tap", ...s, b: 0, n: 1 })
       }, 430)
     }
     let pressed = false
+    // Held on a field: the caret was put there.
+    let caret = false
+    // Just let go, a tap: its click follows.
+    let tapped = false
     const move = (e: PointerEvent) => {
       const was = at.get(e.pointerId)
       if (!was) return
@@ -1440,7 +1587,9 @@ class Win {
       const p = { x: e.clientX, y: e.clientY }
       if (pressed) {
         pressed = false
-        return this.shell.send({ t: "drag", p: "up", ...spot(p) })
+        this.shell.send({ t: "drag", p: "up", ...spot(p) })
+        if (caret) this.shell.callout(p, "selection")
+        return
       }
       if (e.type === "pointercancel" || two || !this.meta) return
       if (!moved) {
@@ -1449,10 +1598,19 @@ class Win {
         // a few points apart for two single ones: the second goes where the first did.
         const s = again ? taps.at : spot(p)
         this.touchedAt = s.y
+        if (caret) return this.shell.callout(p, "caret", spot(start))
         if (dragging) return this.shell.send({ t: "tap", ...s, b: 2, n: 1 })
         taps = { t: e.timeStamp, x: p.x, y: p.y, n: again ? taps.n + 1 : 1, at: s }
         dot(p)
-        return this.shell.send({ t: "tap", ...s, b: 0, n: taps.n })
+        this.shell.send({ t: "tap", ...s, b: 0, n: taps.n })
+        tapped = e.pointerType !== "mouse"
+        const before = was
+        was = p
+        if (!tapped || !this.isField(s)) return
+        // Twice is a word; once more where the caret is, its menu.
+        if (taps.n === 2) this.shell.callout(p, "selection")
+        else if (taps.n === 1 && this.shell.up && before && Math.hypot(p.x - before.x, p.y - before.y) < 24) this.shell.callout(p, "caret", s)
+        return
       }
       if (dragging || e.timeStamp - speed.t > 80) return
       // On by itself, slower and slower, as a phone's own pages do.
@@ -1482,8 +1640,17 @@ class Win {
       },
       { passive: false },
     )
-    // No mouse events after the touch: they would take the focus, and the keyboard with it.
-    this.box.addEventListener("touchstart", (e) => e.preventDefault(), { passive: false })
+    // With the keyboard up, no mouse events after the touch: they would take
+    // the focus, and the keyboard with it. Otherwise the click is wanted: only
+    // in one does a phone bring its keyboard up.
+    this.box.addEventListener("touchstart", (e) => this.shell.up && e.preventDefault(), { passive: false })
+    this.box.addEventListener("mousedown", (e) => e.preventDefault())
+    this.box.addEventListener("click", () => {
+      if (!tapped || this.shell.up) return
+      tapped = false
+      if (this.isField(taps.at)) this.shell.raise()
+      else this.waits = true
+    })
     this.box.addEventListener("pointerdown", down)
     this.box.addEventListener("pointermove", move)
     this.box.addEventListener("pointerup", up)

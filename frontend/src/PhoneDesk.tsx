@@ -4,7 +4,7 @@ import { reportVia } from "./deviceVia"
 import { t } from "./i18n"
 import { phoneLine, type LineState, type PhoneLine } from "./phoneLine"
 import { ScreenHead, type PaneProps } from "./ScreenHead"
-import { Shell, type App, type Shown } from "./phone/shell"
+import { Shell, type App, type Field, type Shown } from "./phone/shell"
 
 // The Mac's icons, kept between visits: an app's file time is part of the name.
 const ICONS = "loom-phone-icons"
@@ -51,6 +51,20 @@ export function PhoneDesk({ onDesktop, ...pane }: PaneProps & { onDesktop: (back
             if (s) l?.paste(s)
             combo(windows ? "ControlLeft" : "MetaLeft", "KeyV")
           })
+      },
+      copy: (cut) => {
+        const c = cut ? "KeyX" : "KeyC"
+        // Written in the tap, or Safari won't: the text is promised, and comes after.
+        if (l && navigator.clipboard?.write && typeof ClipboardItem !== "undefined") {
+          const text = l.copied().then((s) => new Blob([s], { type: "text/plain" }))
+          text.catch(() => {})
+          try {
+            void navigator.clipboard.write([new ClipboardItem({ "text/plain": text })]).catch(() => {})
+          } catch {
+            // No promises taken here: it stays on the Mac's clipboard.
+          }
+        }
+        combo(windows ? "ControlLeft" : "MetaLeft", c)
       },
       redraw: () => l?.redraw(),
       desktop: () => leave.current.onDesktop(true),
@@ -100,7 +114,9 @@ export function PhoneDesk({ onDesktop, ...pane }: PaneProps & { onDesktop: (back
         else if (m.t === "shown") {
           setError(null)
           shell.shown(m as unknown as Shown)
-        } else if (m.t === "gone") shell.closed(m.id as string)
+        } else if (m.t === "field") shell.field(m as unknown as Field)
+        else if (m.t === "typing") shell.typing(m.on as boolean, m.here as boolean)
+        else if (m.t === "gone") shell.closed(m.id as string)
         else if (m.t === "failed") shell.failed(m.id as string, m.message as string)
       },
       frame: (f) => shell.frame(f),

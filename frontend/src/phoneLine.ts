@@ -25,6 +25,11 @@ const ASK = 16
 // How long an open line may stay without a word from the phone's desktop
 // before it is taken for a program too old to have one.
 const HELLO_MS = 6000
+// Asked for again meanwhile: a loom-node from before 2026-12-28 may lose what
+// is said as a direct channel opens, before it has dialled the port.
+const ASK_AGAIN_MS = 700
+// Devices known to have one, for which silence is only a bad line.
+const HAS_ONE = "loom_phone_desk_ok_"
 
 export type LineState = "connecting" | "connected" | "again" | "off" | "lost"
 
@@ -32,6 +37,8 @@ export type PhoneLine = {
   ask: (body: object) => void
   input: (body: object) => void
   paste: (text: string) => void
+  /** What is copied there next. */
+  copied: () => Promise<string>
   redraw: () => void
   /** The display again, its shape having changed. */
   settle: () => void
@@ -64,10 +71,12 @@ export function phoneLine(
   let pending = new Uint8Array(0)
   let retry: number | undefined
   let hello: number | undefined
+  let asking: number | undefined
   let tries = 0
   let touched = 0
   let greeted = false
   let settle = () => {}
+  let copied: ((text: string) => void) | null = null
 
   const out = (type: number, body?: object | Uint8Array) => {
     const ch = channel
@@ -126,13 +135,17 @@ export function phoneLine(
       if (m.t !== "hello") return on.desk(m)
       greeted = true
       clearTimeout(hello)
+      clearInterval(asking)
+      localStorage.setItem(HAS_ONE + device.id, "1")
       rejoin.made()
       settle()
       on.state("connected", link?.via ?? null)
       on.desk(m)
     } else if (type === CLIPBOARD) {
+      const text = (json(body) as { text: string }).text
+      if (copied) return copied(text)
       if (!document.hasFocus()) return
-      navigator.clipboard?.writeText((json(body) as { text: string }).text).catch(() => {})
+      navigator.clipboard?.writeText(text).catch(() => {})
     }
   }
 
@@ -170,8 +183,20 @@ export function phoneLine(
     settle = () => {}
     const ready = async () => {
       out(PHONE)
+      clearInterval(asking)
+      asking = window.setInterval(() => channel === ch && !greeted && out(PHONE), ASK_AGAIN_MS)
       clearTimeout(hello)
-      hello = window.setTimeout(() => !gone && channel === ch && !greeted && on.old(), HELLO_MS)
+      hello = window.setTimeout(() => {
+        if (gone || channel !== ch || greeted) return
+        if (!localStorage.getItem(HAS_ONE + device.id)) return on.old()
+        // Begun again: closing a socket by hand is told late, or never on a dead line.
+        channel = null
+        link = null
+        clearInterval(asking)
+        drop(l)
+        on.state("again", null)
+        rejoin.lost()
+      }, HELLO_MS)
       const line = await lineKind(l)
       if (gone || channel !== ch) return
       settle = () => {
@@ -192,6 +217,7 @@ export function phoneLine(
       if (gone || channel !== ch) return
       channel = null
       clearTimeout(hello)
+      clearInterval(asking)
       const reason = await goodbye(l)
       drop(l)
       if (gone || link !== l) return
@@ -256,6 +282,8 @@ export function phoneLine(
     ask: (b) => out(ASK, b),
     input: (b) => out(INPUT, b),
     paste: (text) => out(PASTE, { text }),
+    copied: () =>
+      within(2500, new Promise<string>((ok) => (copied = ok))).finally(() => (copied = null)),
     redraw: () => out(KEYFRAME),
     settle: () => settle(),
     again: () => {
@@ -269,6 +297,7 @@ export function phoneLine(
       gone = true
       clearTimeout(retry)
       clearTimeout(hello)
+      clearInterval(asking)
       rejoin.stop()
       window.removeEventListener("online", online)
       unsubscribe()

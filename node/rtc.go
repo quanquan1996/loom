@@ -111,6 +111,15 @@ func (s *session) forwardRTC(r request) {
 
 	opened := make(chan struct{})
 	pc.OnDataChannel(func(dc *webrtc.DataChannel) {
+		// Heard from the start: the browser may speak as soon as the channel is
+		// open, before the port is dialled, and pion drops what nobody hears.
+		in := make(chan []byte, 16)
+		dc.OnMessage(func(m webrtc.DataChannelMessage) {
+			select {
+			case in <- m.Data:
+			case <-f.done:
+			}
+		})
 		dc.OnOpen(func() {
 			select {
 			case <-opened:
@@ -119,7 +128,7 @@ func (s *session) forwardRTC(r request) {
 			default:
 				close(opened)
 			}
-			s.rtcPipe(r, f, dc, end)
+			s.rtcPipe(r, f, dc, in, end)
 		})
 	})
 	pc.OnConnectionStateChange(func(st webrtc.PeerConnectionState) {
@@ -188,7 +197,7 @@ func (s *session) forwardRTC(r request) {
 }
 
 // The data channel is open: dial the port and pass bytes both ways.
-func (s *session) rtcPipe(r request, f *rtcForward, dc *webrtc.DataChannel, end func(string)) {
+func (s *session) rtcPipe(r request, f *rtcForward, dc *webrtc.DataChannel, in <-chan []byte, end func(string)) {
 	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(r.Port))
 	c, err := net.DialTimeout("tcp", addr, 5*time.Second)
 	if err != nil {
@@ -210,12 +219,20 @@ func (s *session) rtcPipe(r request, f *rtcForward, dc *webrtc.DataChannel, end 
 		c.Close()
 	}()
 
-	// Browser → port. pion calls this from one goroutine, in order.
-	dc.OnMessage(func(m webrtc.DataChannelMessage) {
-		if _, err := c.Write(m.Data); err != nil {
-			end("port write failed")
+	// Browser → port, in order.
+	go func() {
+		for {
+			select {
+			case b := <-in:
+				if _, err := c.Write(b); err != nil {
+					end("port write failed")
+					return
+				}
+			case <-f.done:
+				return
+			}
 		}
-	})
+	}()
 	dc.OnClose(func() { end("browser closed") })
 
 	// Port → browser, pausing while the channel's send buffer is full.
