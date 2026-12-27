@@ -2,7 +2,9 @@
 // loom-win-screen's desk.rs): the screen
 // protocol of Screen.tsx, on the same port, with one message first that asks
 // for the phone's desktop, and two of its own (ask, desk). Its pictures are
-// handed on as they are decoded, for shell.ts to draw where they belong.
+// handed on as they are decoded, for shell.ts to draw where they belong. An
+// Android phone's desktop (loom-android-screen's desk.go) starts the same way
+// and has messages of its own, handed on as they come (`other`).
 
 import { forwardOn, getToken } from "./api"
 import type { DesktopTarget } from "./Browser"
@@ -36,12 +38,14 @@ export type LineState = "connecting" | "connected" | "again" | "off" | "lost"
 export type PhoneLine = {
   ask: (body: object) => void
   input: (body: object) => void
-  paste: (text: string) => void
+  paste: (text: string, w?: number) => void
   /** What is copied there next. */
   copied: () => Promise<string>
   redraw: () => void
   /** The display again, its shape having changed. */
   settle: () => void
+  /** Let go of, with no coming back but by hand. */
+  part: () => void
   /** By hand, after it was given up or switched off. */
   again: () => void
   close: () => void
@@ -51,9 +55,11 @@ export function phoneLine(
   device: DesktopTarget,
   on: {
     /** The Mac's display for the phone, in points. */
-    size: () => { width: number; height: number }
+    size?: () => { width: number; height: number }
     desk: (m: Record<string, unknown> & { t: string }) => void
-    frame: (f: VideoFrame) => void
+    frame?: (f: VideoFrame) => void
+    /** A message this line knows nothing of; what it gives back is the frame's receipt. */
+    other?: (type: number, body: Uint8Array) => Uint8Array | void
     state: (s: LineState, via: "direct" | "relay" | null) => void
     /** Why there is no picture, in the Mac's words. */
     error: (message: string) => void
@@ -98,7 +104,7 @@ export function phoneLine(
   const makeDecoder = (): VideoDecoder =>
     new VideoDecoder({
       output: (f) => {
-        if (!gone) on.frame(f)
+        if (!gone) on.frame?.(f)
         f.close()
       },
       error: () => {
@@ -146,6 +152,9 @@ export function phoneLine(
       if (copied) return copied(text)
       if (!document.hasFocus()) return
       navigator.clipboard?.writeText(text).catch(() => {})
+    } else {
+      const got = on.other?.(type, body)
+      if (got) out(ACK, got)
     }
   }
 
@@ -201,7 +210,7 @@ export function phoneLine(
       if (gone || channel !== ch) return
       settle = () => {
         if (channel !== ch) return
-        out(SETTINGS, { line, display: "own", ...on.size() })
+        out(SETTINGS, on.size ? { line, display: "own", ...on.size() } : { line })
         out(KEYFRAME)
       }
       if (greeted) settle()
@@ -281,11 +290,19 @@ export function phoneLine(
   return {
     ask: (b) => out(ASK, b),
     input: (b) => out(INPUT, b),
-    paste: (text) => out(PASTE, { text }),
+    paste: (text, w) => out(PASTE, w ? { w, s: text } : { text }),
     copied: () =>
       within(2500, new Promise<string>((ok) => (copied = ok))).finally(() => (copied = null)),
     redraw: () => out(KEYFRAME),
     settle: () => settle(),
+    part: () => {
+      const l = link
+      channel = null
+      link = null
+      clearTimeout(retry)
+      clearTimeout(hello)
+      drop(l)
+    },
     again: () => {
       on.state("again", null)
       void within(10_000, forwardOn(device.id, device.port ?? 5960))

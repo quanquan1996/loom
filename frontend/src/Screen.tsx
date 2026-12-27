@@ -5,7 +5,7 @@ import { t } from "./i18n"
 import { goodbye, lineKind, openDevice, openRelay, rejoiner, within, RETRY_MS, SWITCHED_OFF, type DeviceLink } from "./deviceLink"
 import { clipboardImage, pastedImage, useDeviceFiles } from "./deviceFiles"
 import { reportVia, type Via } from "./deviceVia"
-import { ScreenHead, type MenuItem, type PaneProps } from "./ScreenHead"
+import { ScreenHead, type MenuItem, type PaneProps, type View } from "./ScreenHead"
 import { ScreenKeys } from "./ScreenKeys"
 import { p2pOn, refreshP2p, subscribeP2p } from "./p2p"
 
@@ -78,7 +78,7 @@ function fitting(pane: HTMLElement, laptop: boolean): { width: number; height: n
  * from where it is: a tap clicks, two fingers tap for the other button and
  * drag to scroll, a tap and then a drag holds the button down.
  */
-export function Screen(pane: PaneProps) {
+export function Screen({ view = "computer", ...pane }: PaneProps & { view?: View }) {
   const { device } = pane
   const canvas = useRef<HTMLCanvasElement>(null)
   const [state, setState] = useState<"connecting" | "connected" | "again" | "closed">("connecting")
@@ -889,7 +889,7 @@ export function Screen(pane: PaneProps) {
       )}
       <ScreenHead
         {...pane}
-        view="computer"
+        view={view}
         state={
           state === "connected"
             ? [via === "retrying" ? t("relay · retrying") : via && t(via), stats && `${stats.fps} fps`, stats && `${stats.mbps.toFixed(1)} Mbps`].filter(Boolean).join(" · ")
