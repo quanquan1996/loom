@@ -253,7 +253,7 @@ function App() {
   const [side, setSide] = useState<Side>(null)
   // The device whose screen the "desktop" side shows.
   const [desktop, setDesktop] = useState<DesktopTarget | null>(null)
-  // On a phone a Mac opens as one (PhoneDesk.tsx), its own desktop an icon there.
+  // On a phone a Mac or a Windows PC opens as one (PhoneDesk.tsx), its own desktop an icon there.
   const [phoneDesk, setPhoneDesk] = useState<"on" | "behind" | null>(null)
   // A device window opened from here asks for the VNC login it left with.
   useEffect(() => serveCreds(), [])
@@ -884,7 +884,7 @@ function App() {
       onOpenDesktop={(d) => {
         if (narrow) setDrawerOpen(false)
         setDesktop({ id: d.id, name: d.name, port: d.forward?.port, os: d.os })
-        setPhoneDesk(narrow && window.matchMedia("(pointer: coarse)").matches && d.os === "darwin" && d.forward?.port === SCREEN_PORT ? "on" : null)
+        setPhoneDesk(narrow && window.matchMedia("(pointer: coarse)").matches && (d.os === "darwin" || d.os === "windows") && d.forward?.port === SCREEN_PORT ? "on" : null)
         setSide("desktop")
       }}
       push={push}

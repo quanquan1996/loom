@@ -33,5 +33,11 @@
   "Connect again": "重新连接",
   "Couldn't get the screen back": "画面没能恢复",
   "Open windows": "打开的窗口",
-  "Hide keys": "收起"
+  "Hide keys": "收起",
+  "PC's desktop": "电脑桌面",
+  "Apps": "应用",
+  "Games": "游戏",
+  "System tools": "系统工具",
+  "Close tab": "关闭标签页",
+  "The PC is locked: unlock it from its desktop first.": "电脑锁着屏，先从“电脑桌面”进去解锁。"
 }

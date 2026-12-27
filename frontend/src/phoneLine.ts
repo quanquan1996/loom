@@ -1,4 +1,5 @@
-// The line to a Mac's phone desktop (loom-mac-screen's Desk.swift): the screen
+// The line to a Mac's phone desktop (loom-mac-screen's Desk.swift, or a PC's,
+// loom-win-screen's desk.rs): the screen
 // protocol of Screen.tsx, on the same port, with one message first that asks
 // for the phone's desktop, and two of its own (ask, desk). Its pictures are
 // handed on as they are decoded, for shell.ts to draw where they belong.

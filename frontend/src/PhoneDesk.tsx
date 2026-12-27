@@ -11,9 +11,9 @@ const ICONS = "loom-phone-icons"
 const iconUrl = (id: string, rev: string) => `/phone-icon/${encodeURIComponent(id)}/${rev}`
 
 /**
- * A Mac as a phone (`phone/shell.ts`): over the whole window, a home screen of
+ * A Mac or a Windows PC as a phone (`phone/shell.ts`): over the whole window, a home screen of
  * its apps, each opened on a display of its own there (loom-mac-screen's
- * Desk.swift), while the Mac's own desktop stays as it is. For a phone, in
+ * Desk.swift, loom-win-screen's desk.rs), while the Mac's own desktop stays as it is. For a phone, in
  * place of the picture of the desktop (Screen.tsx), which is an icon in it.
  */
 export function PhoneDesk({ device, onDesktop, onClose }: { device: DesktopTarget; onDesktop: (back: boolean) => void; onClose: () => void }) {
@@ -29,12 +29,13 @@ export function PhoneDesk({ device, onDesktop, onClose }: { device: DesktopTarge
     if (typeof VideoDecoder === "undefined") return leave.current.onDesktop(false)
     let l: PhoneLine | null = null
     let again = false
+    const windows = device.os === "windows"
     const key = (code: string, down: boolean) => l?.input({ t: "key", code, down })
     const combo = (...codes: string[]) => {
       codes.forEach((c) => key(c, true))
       codes.reverse().forEach((c) => key(c, false))
     }
-    const shell = new Shell(el, device.name, device.id, {
+    const shell = new Shell(el, device.name, device.id, windows ? "windows" : "mac", {
       ask: (b) => l?.ask(b),
       key,
       text: (s) => l?.input({ t: "text", s }),
@@ -44,7 +45,7 @@ export function PhoneDesk({ device, onDesktop, onClose }: { device: DesktopTarge
           .catch(() => "")
           .then((s) => {
             if (s) l?.paste(s)
-            combo("MetaLeft", "KeyV")
+            combo(windows ? "ControlLeft" : "MetaLeft", "KeyV")
           })
       },
       redraw: () => l?.redraw(),
@@ -63,6 +64,7 @@ export function PhoneDesk({ device, onDesktop, onClose }: { device: DesktopTarge
           else missing.push(a.id)
         }),
       )
+      missing.sort((a, b) => Number(shell.pinned(b)) - Number(shell.pinned(a)))
       if (missing.length) l?.ask({ t: "icons", ids: missing })
     }
     const icon = async (id: string, rev: string, png: string) => {
@@ -75,9 +77,10 @@ export function PhoneDesk({ device, onDesktop, onClose }: { device: DesktopTarge
     l = phoneLine(device, {
       size: () => {
         const v = shell.view()
-        // The Mac makes windows 600 points wide, 30 under the display's top (its menu bar's).
+        // The Mac makes windows 600 points wide, 30 under the display's top
+        // (its menu bar's); Windows keeps 48 at the bottom for its taskbar.
         const h = Math.round((600 * v.height) / Math.max(1, v.width) / 2) * 2
-        return { width: 1200, height: Math.min(1500, Math.max(900, h + 30)) }
+        return { width: 1200, height: Math.min(1500, Math.max(900, h + (windows ? 48 : 30))) }
       },
       desk: (m) => {
         if (m.t === "hello") {
@@ -93,7 +96,7 @@ export function PhoneDesk({ device, onDesktop, onClose }: { device: DesktopTarge
           setError(null)
           shell.shown(m as unknown as Shown)
         } else if (m.t === "gone") shell.closed(m.id as string)
-        else if (m.t === "failed") shell.failed(m.id as string)
+        else if (m.t === "failed") shell.failed(m.id as string, m.message as string)
       },
       frame: (f) => shell.frame(f),
       state: (s, via) => {

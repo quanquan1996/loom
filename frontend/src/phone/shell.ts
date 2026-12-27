@@ -1,4 +1,4 @@
-// A phone's desktop for a Mac: the home screen, the app library, search, the
+// A phone's desktop for a Mac or a Windows PC (said "the Mac" below): the home screen, the app library, search, the
 // switcher and the windows between them, drawn and moved here, so nothing of
 // it waits for the network. Only what is inside a window is the Mac's: a
 // picture of the app's real window, and touches sent back to it.
@@ -28,6 +28,8 @@ export type Host = {
   exit: () => void
 }
 
+export type Os = "mac" | "windows"
+
 const W = 393
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k
@@ -53,6 +55,17 @@ type Layout = { pages: Item[][]; dock: Item[] }
 const cells = (x: Item) => (x.startsWith("w:") ? WIDGETS[x.slice(2) as keyof typeof WIDGETS] : 1)
 
 const DOCK = ["com.tencent.xinWeChat", "com.google.Chrome", "com.tencent.QQMusicMac", "com.apple.finder", "com.apple.Safari", "com.apple.mail"]
+// Windows has many ids for one app: by its name there, or an id that is always the same.
+const WIN_DOCK = [/^(微信|WeChat)$/, /^(Google Chrome)$/, /^QQ音乐$/, /^Microsoft\.Windows\.Explorer$/, /^MSEdge$/]
+const WIN_FIRST = [
+  /^Microsoft\.Windows\.Explorer$/, /^MSEdge$/, /^QQ$/, /^(WPS Office|Word)$/, /^(飞书|Feishu|Lark)$/, /^(腾讯会议|VooV Meeting)$/, /^(百度网盘)$/, /^Steam$/, /^Microsoft\.WindowsNotepad_/, /^Microsoft\.WindowsCalculator_/,
+  /^windows\.immersivecontrolpanel_/, /^Microsoft\.WindowsTerminal_/, /^(任务管理器|Task Manager)$/, /^Microsoft\.WindowsStore_/, /^Microsoft\.ScreenSketch_/,
+]
+const WIN_KINDS: [string, RegExp][] = [
+  ["Apps", /^app$/],
+  ["Games", /^game$/],
+  ["System tools", /./],
+]
 const FIRST = [
   "com.apple.Safari", "com.apple.Photos", "com.apple.Notes", "com.apple.reminders", "com.apple.iCal", "com.apple.Maps", "com.apple.Music",
   "com.apple.systempreferences", "com.apple.AppStore", "com.apple.MobileSMS", "com.apple.FaceTime", "com.apple.calculator", "com.apple.TextEdit",
@@ -143,6 +156,7 @@ export class Shell {
   private host: Host
   private name: string
   private key: string
+  private win: boolean
   private el: HTMLElement
   private S = 1
   private H = 852
@@ -167,7 +181,8 @@ export class Shell {
   private tapped: HTMLElement | null = null
   private gone = new AbortController()
 
-  constructor(at: HTMLElement, name: string, id: string, host: Host) {
+  constructor(at: HTMLElement, name: string, id: string, os: Os, host: Host) {
+    this.win = os === "windows"
     this.host = host
     this.name = name
     this.key = KEY + id
@@ -180,6 +195,7 @@ export class Shell {
       <div id="keys" hidden></div><textarea id="type" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"></textarea>
       <div id="shade" hidden></div><div id="sheet" hidden></div></div>`
     this.el = this.$("#screen")
+    this.el.classList.toggle("win-icons", this.win)
     try {
       const saved = JSON.parse(localStorage.getItem(this.key) ?? "null") as { layout?: Layout } | null
       this.L = saved?.layout ?? null
@@ -297,12 +313,14 @@ export class Shell {
   // ---- what the Mac says
 
   setApps(list: App[]) {
-    this.apps = new Map([[DESK, { id: DESK, name: t("Mac's desktop"), rev: "", kind: "", running: false }], ...list.map((a) => [a.id, a] as const)])
+    this.apps = new Map([[DESK, { id: DESK, name: this.win ? t("PC's desktop") : t("Mac's desktop"), rev: "", kind: "", running: false }], ...list.map((a) => [a.id, a] as const)])
     const has = (id: string) => this.apps.has(id)
     if (!this.L) {
-      const dock = DOCK.filter(has).slice(0, 4)
-      const others = list.filter((a) => a.running && !FIRST.includes(a.id)).map((a) => a.id)
-      const rest = [...others, ...FIRST].filter((id) => has(id) && !dock.includes(id))
+      const known = (ids: string[], names: RegExp[]) => (this.win ? names.flatMap((r) => list.find((a) => r.test(a.id) || r.test(a.name))?.id ?? []) : ids)
+      const first = known(FIRST, WIN_FIRST)
+      const dock = known(DOCK, WIN_DOCK).filter(has).slice(0, 4)
+      const others = list.filter((a) => a.running && !first.includes(a.id)).map((a) => a.id)
+      const rest = [...others, ...first].filter((id) => has(id) && !dock.includes(id))
       this.L = { pages: [["w:mac", "w:cal", DESK, ...rest.slice(0, 15)]], dock }
     } else {
       // What was uninstalled leaves; what is new is in the library.
@@ -344,13 +362,18 @@ export class Shell {
     }, 700)
   }
 
-  failed(id: string) {
-    this.wins.get(id)?.fail(t("Couldn't open a window of this app."))
+  failed(id: string, why?: string) {
+    this.wins.get(id)?.fail(why === "locked" ? t("The PC is locked: unlock it from its desktop first.") : t("Couldn't open a window of this app."))
   }
 
   /** A connection made again: the Mac may have put the window back. */
   rejoined() {
     if (this.cur) this.host.ask({ t: "open", id: this.cur.id })
+  }
+
+  /** What is on the home screen, first in line for its icons. */
+  pinned(id: string) {
+    return !!this.find(id)
   }
 
   frame(f: VideoFrame) {
@@ -389,7 +412,7 @@ export class Shell {
     if (x === "w:mac")
 {
       const open = [...this.apps.values()].filter((a) => a.running)
-      return `<div class="wd glass"><b>${esc(this.name)}</b>${esc(this.link || t("connecting…"))} · ${t("{n} apps open", { n: open.length })}<div class="run">${open.slice(0, 8).map((a) => this.icon(a.id)).join("")}</div></div><span class="lb">Mac</span>`
+      return `<div class="wd glass"><b>${esc(this.name)}</b>${esc(this.link || t("connecting…"))} · ${t("{n} apps open", { n: open.length })}<div class="run">${open.slice(0, 8).map((a) => this.icon(a.id)).join("")}</div></div><span class="lb">${this.win ? "Windows" : "Mac"}</span>`
     }
     const d = new Date()
     const loc = lang === "zh" ? "zh-CN" : "en"
@@ -448,7 +471,10 @@ export class Shell {
   private library(el: HTMLElement) {
     el.className = "page lib"
     const left = [...this.apps.values()]
-    const groups = KINDS.map(([name, re]) => {
+    // A Start menu comes in no order of its own, and is long.
+    const odd = (a: App) => Number(!/^\p{L}/u.test(a.name))
+    if (this.win) left.sort((a, b) => odd(a) - odd(b) || a.name.localeCompare(b.name, lang === "zh" ? "zh-CN" : "en"))
+    const groups = (this.win ? WIN_KINDS : KINDS).map(([name, re]) => {
       const mine = left.filter((a) => re.test(a.kind))
       for (const a of mine) left.splice(left.indexOf(a), 1)
       return mine.length ? `<h3>${t(name)}</h3><div class="libg">${mine.map((a) => `<div class="it" data-app="${esc(a.id)}"><div class="in">${this.icon(a.id)}<span class="lb">${esc(a.name)}</span></div></div>`).join("")}</div>` : ""
@@ -694,9 +720,9 @@ export class Shell {
     field.addEventListener("blur", () => this.release())
 
     const bar = this.$("#keys")
-    const MODS = { "⌘": "MetaLeft", "⌥": "AltLeft", "⌃": "ControlLeft", "⇧": "ShiftLeft" } as Record<string, string>
+    const MODS = (this.win ? { Ctrl: "ControlLeft", Alt: "AltLeft", Shift: "ShiftLeft", Win: "MetaLeft" } : { "⌘": "MetaLeft", "⌥": "AltLeft", "⌃": "ControlLeft", "⇧": "ShiftLeft" }) as Record<string, string>
     const KEYS = { esc: "Escape", tab: "Tab", "←": "ArrowLeft", "↑": "ArrowUp", "↓": "ArrowDown", "→": "ArrowRight" } as Record<string, string>
-    bar.innerHTML = [t("Hide keys"), "esc", "tab", "⌘", "⌥", "⌃", "⇧", "←", "↑", "↓", "→"].map((k) => `<button data-k="${k}">${k}</button>`).join("")
+    bar.innerHTML = [t("Hide keys"), "esc", "tab", ...Object.keys(MODS), "←", "↑", "↓", "→"].map((k) => `<button data-k="${k}">${k}</button>`).join("")
     // The field keeps the focus, or the keyboard would go.
     bar.addEventListener("mousedown", (e) => e.preventDefault())
     bar.addEventListener("click", (e) => {
@@ -1057,7 +1083,7 @@ export class Shell {
   }
 
   private shortcuts(w: Win) {
-    const cmd = "MetaLeft"
+    const [cmd, sign] = this.win ? ["ControlLeft", "Ctrl"] : ["MetaLeft", "⌘"]
     const rows: [string, string, string[]][] = [
       [t("Copy"), "⌘ C", [cmd, "KeyC"]],
       [t("Paste"), "⌘ V", []],
@@ -1066,12 +1092,12 @@ export class Shell {
       [t("Find"), "⌘ F", [cmd, "KeyF"]],
       [t("Save"), "⌘ S", [cmd, "KeyS"]],
       [t("New"), "⌘ N", [cmd, "KeyN"]],
-      [t("Close window"), "⌘ W", [cmd, "KeyW"]],
-      [t("Quit app"), "⌘ Q", [cmd, "KeyQ"]],
+      [this.win ? t("Close tab") : t("Close window"), "⌘ W", [cmd, "KeyW"]],
+      this.win ? [t("Close window"), "Alt F4", ["AltLeft", "F4"]] : [t("Quit app"), "⌘ Q", [cmd, "KeyQ"]],
     ]
     const m = w.meta
     const windows = m && m.windows.length > 1 ? `<h4>${t("Open windows")}</h4><div class="list">${m.windows.map((x) => `<button data-w="${x.id}" class="${x.id === m.window ? "on" : ""}">${esc(x.title || t("Untitled"))}</button>`).join("")}</div>` : ""
-    this.sheet(`${windows}<h4>${t("Shortcuts")}</h4><div class="grid">${rows.map((r, i) => `<button data-i="${i}">${r[0]}<small>${r[1]}</small></button>`).join("")}</div>`, (b) => {
+    this.sheet(`${windows}<h4>${t("Shortcuts")}</h4><div class="grid">${rows.map((r, i) => `<button data-i="${i}">${r[0]}<small>${r[1].replace("⌘", sign)}</small></button>`).join("")}</div>`, (b) => {
       if (b.dataset.w) {
         w.begin()
         return this.host.ask({ t: "open", id: w.id, window: Number(b.dataset.w) })

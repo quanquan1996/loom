@@ -37,6 +37,8 @@ svg { width: 1em; height: 1em; display: block; flex: none; }
 /* An app's own icon keeps a margin for its shadow. */
 .ic { position: relative; }
 .ic img { position: absolute; left: -10%; top: -10%; width: 120%; height: 120%; -webkit-user-drag: none; pointer-events: none; }
+/* Windows' come as whole squares (loom-win-screen's user.rs), a Mac's with their margin. */
+.win-icons .ic img { left: 0; top: 0; width: 100%; height: 100%; border-radius: 24%; }
 .ic.no { border-radius: 24%; background: #ffffff2e; font-size: calc(2.6 * var(--u)); font-weight: 600; }
 .ic.desk { border-radius: 24%; background: linear-gradient(#3b78bd, #22497f); font-size: calc(3.6 * var(--u)); }
 .wd {
