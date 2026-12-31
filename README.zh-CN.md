@@ -207,6 +207,7 @@ rel/ship.sh --frontend --yes   # 只热替换前端，不重启
 以下文档为英文（更新日志另有中文版）：
 
 - [docs/architecture.md](docs/architecture.md)：Loom 怎么搭的（会话、项目、Sleep、员工、铃铛、无痕会话、设备）
+- [docs/phone-desktop.zh-CN.md](docs/phone-desktop.zh-CN.md)：把 Mac 和 Windows 电脑变成手机桌面（有截图）
 - [docs/backends.md](docs/backends.md)：Claude Code、Codex、Kiro 的协议，按实测记录
 - [docs/deploy.md](docs/deploy.md)：单机部署
 - [docs/keys.md](docs/keys.md)：快捷键

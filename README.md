@@ -322,6 +322,7 @@ rel/ship.sh --frontend --yes   # frontend-only hot swap, no restart
 - [docs/backends.md](docs/backends.md): the Claude Code, Codex and Kiro
   protocols, as measured
 - [docs/deploy.md](docs/deploy.md): deploying on one machine
+- [docs/phone-desktop.md](docs/phone-desktop.md): a Mac or a Windows PC as a phone, with pictures
 - [docs/keys.md](docs/keys.md): the keyboard
 - [home/README.md](home/README.md): loom-home, the MQTT home devices and voice server
 - [CHANGELOG.md](CHANGELOG.md): versions and what each added
