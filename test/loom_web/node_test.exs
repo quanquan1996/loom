@@ -225,11 +225,11 @@ defmodule LoomWeb.NodeTest do
   describe "addresses" do
     test "a device's address outlasts its connection, its current one does not" do
       {node, token} = register()
-      info = %{peer_data: %{address: {120, 85, 170, 87}, port: 1}}
+      info = %{peer_data: %{address: {198, 51, 100, 87}, port: 1}}
       {:ok, socket} = connect(NodeSocket, %{"token" => token}, connect_info: info)
       {:ok, _, socket} = subscribe_and_join(socket, "node", %{"os" => "darwin"})
 
-      assert [%{ip: "120.85.170.87", recent: ["120.85.170.87"]}] =
+      assert [%{ip: "198.51.100.87", recent: ["198.51.100.87"]}] =
                Enum.filter(Nodes.addresses(), &(&1.name == node.name))
 
       Process.unlink(socket.channel_pid)
@@ -240,7 +240,7 @@ defmodule LoomWeb.NodeTest do
       offline = fn -> Enum.filter(Nodes.addresses(), &(&1.name == node.name)) end
       Enum.find_value(1..50, fn _ -> match?([%{ip: nil}], offline.()) || Process.sleep(10) end)
 
-      assert [%{ip: nil, recent: ["120.85.170.87"]}] = offline.()
+      assert [%{ip: nil, recent: ["198.51.100.87"]}] = offline.()
     end
   end
 
