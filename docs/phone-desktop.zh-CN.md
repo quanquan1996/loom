@@ -33,6 +33,8 @@
 | Mac 程序（Swift；macOS 14、Apple 芯片） | [loom-mac-screen 的 `phone-desktop` 分支](https://github.com/quanquan1996/loom-mac-screen/tree/phone-desktop)，fork 自 [EthanLLL 的项目](https://github.com/EthanLLL/loom-mac-screen) |
 | Windows 程序（Rust；64 位） | [loom-win-screen](https://github.com/quanquan1996/loom-win-screen) |
 
+反过来，**安卓手机**也可以在网页上当桌面用：每个应用一个窗口，用鼠标和键盘操作。需要 root 和 [loom-android-screen](https://github.com/quanquan1996/loom-android-screen)。
+
 ## 安装
 
 1. 用 loom-node 把电脑接入 Loom。Windows 上要以管理员身份运行。

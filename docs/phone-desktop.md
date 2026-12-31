@@ -40,6 +40,10 @@ by WebRTC when the networks allow, through Loom otherwise.
 | Mac program (Swift; macOS 14, Apple silicon) | [loom-mac-screen, branch `phone-desktop`](https://github.com/quanquan1996/loom-mac-screen/tree/phone-desktop), a fork of [EthanLLL's](https://github.com/EthanLLL/loom-mac-screen) |
 | Windows program (Rust; 64-bit) | [loom-win-screen](https://github.com/quanquan1996/loom-win-screen) |
 
+**An Android phone** can be a desktop on the page the other way round: each app in
+a window of its own, with a mouse and a keyboard. It takes root and
+[loom-android-screen](https://github.com/quanquan1996/loom-android-screen).
+
 ## Set it up
 
 1. Join the computer to Loom with loom-node. On Windows it must run as administrator.
