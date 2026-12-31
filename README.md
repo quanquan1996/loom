@@ -6,7 +6,7 @@
 Claude Code, Codex and Kiro on your own server, from any browser or phone,
 with your own machines one command away.
 
-[![Version](https://img.shields.io/badge/version-0.9.0-black)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.10.0-black)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-black)](LICENSE)
 [![Elixir](https://img.shields.io/badge/Elixir-Phoenix-4B275F)](mix.exs)
 [![React](https://img.shields.io/badge/React-Vite-149ECA)](frontend/)
@@ -81,7 +81,7 @@ commits on top. It does not track upstream.
 | Meetings | — | **Meeting mode**: live transcript in the browser or on the server (mic + shared screen), hints every ~30 s, minutes at the end, hotwords the agent learns |
 | Home | — | **loom-home**: an MQTT broker in `loom-node` and a voice server for xiaozhi-protocol robots that control home devices by speech |
 | Housekeeping | — | `loom-tidy` / `loom-retitle`: retitle, archive, merge sessions, on a schedule |
-| Devices (`loom-node`) | macOS, Linux, WSL | **+ native Windows, + Android** (one APK, screen control), a **Screen pane** (H.264, laptop mode, display picker, files dropped in, a window of its own) and VNC, a **Wake** button, **P2P** direct channels and tunnels, self-uninstall on removal, install-code brute-force lock |
+| Devices (`loom-node`) | macOS, Linux, WSL | **+ native Windows, + Android** (one APK, screen control), a **Screen pane** (H.264, laptop mode, display picker, files dropped in, a window of its own), a **Mac or Windows PC as a phone** and an **Android phone as a desktop**, VNC, a **Wake** button, **P2P** direct channels and tunnels, self-uninstall on removal, install-code brute-force lock |
 | Apps | — | **Your own web apps** under `/apps/<id>/`: Loom's agents, data in a project folder, schedules, reminders in the bell, offline on a phone |
 | Voice | — | **Voice chat** with Antigravity, live captions |
 | Browser | Desktop window | + a **phone-shaped** window and stream |
@@ -233,6 +233,9 @@ phone, and agents in any session can work on that machine as you.
   Mac's Screen Sharing or a VNC server. Only ports the device allows, only on
   its loopback, off after 30 idle minutes. Drop files on the picture or paste
   one into it, pop it out into its own window; it reconnects by itself.
+- **A Mac or a Windows PC as a phone**: on a phone, its apps are a home screen
+  and each window fills the display ([how, with pictures](docs/phone-desktop.md)).
+  The other way round, a rooted Android phone is a desktop on your computer.
 - **Wake**: a button for an offline device, running the command you put in
   `~/.loom/wake.json`.
 - **P2P**: with it on in Settings, panes go straight to the device over WebRTC

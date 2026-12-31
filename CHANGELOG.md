@@ -7,6 +7,7 @@ that ran live. Format after [Keep a Changelog](https://keepachangelog.com/).
 
 | Version | Date | Theme |
 | --- | --- | --- |
+| [0.10.0](#0100--2027-01-01) | 2027-01-01 | Computers as a phone, an Android phone as a desktop, a Windows screen, full screen, faster opening |
 | [0.9.0](#090--2026-12-23) | 2026-12-23 | Interface in Chinese, device screens that take files and reconnect, a Wake button, sturdier sending |
 | [0.8.0](#080--2026-12-12) | 2026-12-12 | Apps, a device's screen in a pane (H.264, laptop mode), P2P, voice chat with agy, meeting transcription on the server |
 | [0.7.0](#070--2026-11-21) | 2026-11-21 | Six agents with switches, terminals on your devices, passkey sign-in, a bell that acts, large attachments |
@@ -19,12 +20,46 @@ that ran live. Format after [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.10.0] – 2027-01-01
+
+### Added
+- **A Mac or a Windows PC as a phone.** On a phone, a computer's screen opens as
+  a home screen of its apps, with a dock, search and an app switcher. Tap an app
+  and its window fills the phone; a tapped text field brings the keyboard up;
+  leaving puts each window back. See
+  [docs/phone-desktop.md](docs/phone-desktop.md), with pictures and the
+  programs' source.
+- **An Android phone as a desktop.** On a computer, each of the phone's apps
+  runs in a window of its own, with a mouse and a keyboard. The phone needs root
+  and [loom-android-screen](https://github.com/quanquan1996/loom-android-screen).
+- **The Screen pane on Windows.** Cmd acts as Ctrl, and pressed alone as the
+  Windows key; in full screen, Alt+Tab and Win go to the PC. The program is
+  [loom-win-screen](https://github.com/quanquan1996/loom-win-screen).
+- **Full screen at a desk**: the device's picture alone, pixel for pixel when
+  the two screens match. Esc goes to the device.
+- **Install and Update for the remote screen**, under Devices. The server hands
+  out the programs it has in `~/.loom/screen/` when it is deployed.
+
 ### Changed
+- **One menu on a device's screen** in place of the row of icons; it also
+  switches between the computer and the phone view by hand.
+- **The switch under Devices is called Remote screen**, not VNC.
+- **The picture follows the line.** The page acknowledges each frame, so a
+  screen program that supports it can send less when the line is slow and more
+  when it recovers.
+- **Opening Loom and coming back to it on a phone are faster.** The first chat
+  arrives with the list, and a dead connection is replaced at once.
 - **New chats are filed after the first reply, not on the first message
   alone**, by a better model, so a customer's name is no longer taken for an
   app. The line that says where a chat went has a **Change** button.
 
 ### Fixed
+- **A page left on an old version updates itself** when it opens, and on a phone
+  when it comes back after 10 minutes away.
+- **A pane that fails to load** says so and offers Try again; the whole app no
+  longer goes white.
+- **A device's screen that connects but shows no picture** counts as lost and
+  reconnects.
 - **A damaged state file is kept.** The bell and to-dos, employees, Sleep, Apps
   and their keys, and P2P tunnels started empty when their file could not be
   read, and the next save overwrote it. The file is now moved to

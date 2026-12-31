@@ -6,7 +6,7 @@
 Claude Code、Codex、Kiro 跑在你自己的服务器上，电脑和手机浏览器都能用，
 你自己的设备一条命令就能接进来。
 
-[![Version](https://img.shields.io/badge/version-0.9.0-black)](CHANGELOG.zh-CN.md)
+[![Version](https://img.shields.io/badge/version-0.10.0-black)](CHANGELOG.zh-CN.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-black)](LICENSE)
 [![Elixir](https://img.shields.io/badge/Elixir-Phoenix-4B275F)](mix.exs)
 [![React](https://img.shields.io/badge/React-Vite-149ECA)](frontend/)
@@ -62,7 +62,7 @@ Loom 是一个单用户使用的编程 agent 网页端。agent 跑在你的服�
 | 会议 | — | **会议模式**：在浏览器或服务器上实时转写（麦克风 + 共享屏幕），约 30 秒出一次提示，结束出纪要，热词由 agent 自己学 |
 | 家居 | — | **loom-home**：`loom-node` 内置 MQTT broker，配一个语音服务，让小智协议的机器人用说话控制家里的设备 |
 | 整理 | — | `loom-tidy` / `loom-retitle`：定时改标题、归档、合并会话 |
-| 设备（`loom-node`） | macOS、Linux、WSL | **加了原生 Windows 和 Android**（一个 APK，能控制屏幕）；**屏幕面板**（H.264、笔记本模式、选显示器、拖文件进去、独立窗口）和 VNC；**唤醒**按钮；**P2P** 直连和隧道；移除即自动卸载；安装码防暴力尝试 |
+| 设备（`loom-node`） | macOS、Linux、WSL | **加了原生 Windows 和 Android**（一个 APK，能控制屏幕）；**屏幕面板**（H.264、笔记本模式、选显示器、拖文件进去、独立窗口）；**Mac 和 Windows 电脑当手机用**，**安卓手机当桌面用**；VNC；**唤醒**按钮；**P2P** 直连和隧道；移除即自动卸载；安装码防暴力尝试 |
 | 应用（Apps） | — | **你自己的网页应用**，在 `/apps/<id>/` 下：调用 Loom 的 agent，数据存在项目文件夹里，定时任务，铃铛里的提醒，手机上离线可用 |
 | 语音 | — | 和 Antigravity **语音聊天**，带实时字幕 |
 | 浏览器 | 桌面尺寸窗口 | 加了**手机尺寸**的窗口和画面流 |
@@ -130,6 +130,7 @@ Loom 是一个单用户使用的编程 agent 网页端。agent 跑在你的服�
 - **默认就安全**：每台设备有自己的 token，服务器上只存哈希值。安装码 24 小时有效，2 分钟内输错 20 次，所有安装码都会作废。在 Loom 里移除设备，`loom-node` 会自己卸载，并删掉临时目录和日志。设备上跑过的所有命令都会在那台设备上记日志。
 - **在侧边面板里看它的屏幕**：给设备打开 **forward**，就能打开它的屏幕。**屏幕面板**（H.264，设备上 5960 端口的屏幕程序）支持鼠标、触摸、键盘和双向剪贴板；**笔记本模式**在画面下方画出 MacBook 的键盘和触控板；可以选显示器，也可以生成一块适配面板的虚拟屏。也可以用 **VNC 面板**连 Mac 的「屏幕共享」或 VNC 服务。只转发设备允许的、只在它本机回环上的端口，空闲 30 分钟自动关。
 - 把文件拖到画面上就传过去，图片直接粘贴；屏幕可以弹出成独立窗口，断线后自动重连。
+- **把 Mac 和 Windows 电脑当手机用**：在手机上，电脑的应用排成主屏，点开的窗口铺满屏幕（[说明和截图](docs/phone-desktop.zh-CN.md)）。反过来，root 过的安卓手机也能在电脑上当桌面用。
 - **唤醒**：离线的设备可以点按钮唤醒，执行你在 `~/.loom/wake.json` 里写的命令。
 - **P2P**：在设置里打开后，面板通过 WebRTC 直连设备，不通再走 loom 中转；**P2P 隧道**把一台设备的端口直通另一台设备的端口，每次一小时。
 
